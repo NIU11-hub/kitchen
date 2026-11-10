@@ -1,4 +1,4 @@
-// 训练页：热身、热身组、逐组打勾、改次数重量、换动作、组间计时、上次成绩、自动加重
+// 训练页：热身、热身组、逐组打勾、改次数重量、换动作、组间计时、上次成绩、自动加重（龙门架和器械直接填实际重量）
 import { PLAN, START, SWITCH, BY_DAY, PICK, OLD_DAY, OLD_PICK } from "./plan.js";
 import { docs, saveDoc } from "./db.js";
 
@@ -7,7 +7,7 @@ const dkey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}
 const WEEK = "日一二三四五六";
 const CHECK = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.6 10.4 11.5 3.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const round = (v, step) => step ? Math.round(v/step)*step : v;
-const num = w => Number.isInteger(w) ? String(w) : w.toFixed(1);
+const num = w => String(Math.round(w*100)/100);
 const fmtW = w => w === 0 ? "自重" : `${num(w)} kg`;
 const rep = (ex, r) => `${r}${ex.u ? " " + ex.u : ""}${ex.each ? " 每侧" : ""}`;
 const mmss = s => `${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
@@ -51,14 +51,15 @@ function target(ex, today, wi){
     r = h[0].x.t.r;
     const twice = b && b.full && (ex.bw ? h[1].x.t.r === r : b.w === a.w);
     if (ex.bw){ w = 0; if (a.full && twice) r = Math.min(r + (ex.inc || 1), ex.max || 12); }
+    else if (ex.stack){ w = a.w; }   // 片重不规则：接着上次实际填的，加减看 plateHint 的提示
     else if (a.full){ w = twice ? a.w + ex.step : a.w; }
     else {
       w = a.w;
       if (b && !b.full && b.w === a.w) w = Math.max(ex.step, a.w - ex.drop);
     }
   }
-  if (!ex.bw) w = round(w, ex.step);
-  if (wi.deload){ if (!ex.bw) w = round(w*0.9, ex.step); s = s - 1; }
+  if (!ex.bw && !ex.stack) w = round(w, ex.step);
+  if (wi.deload){ if (!ex.bw) w = round(w*0.9, ex.stack ? 0.5 : ex.step); s = s - 1; }
   return { w, r, s, est, deload:wi.deload };
 }
 function lastLine(ex, today){
@@ -66,6 +67,16 @@ function lastLine(ex, today){
   if (!h.length) return "";
   const x = h[0].x, a = perf(x);
   return a.full ? `上次 ${fmtW(a.w)} × ${rep(ex, x.t.r)} × ${a.done}，全做满` : `上次 ${fmtW(a.w)}：${a.reps.join("、")}`;
+}
+// 龙门架、器械：不自动改重量，只提示该加一片还是退一片
+function plateHint(ex, today, wi){
+  if (!ex.stack) return "";
+  if (wi.deload) return "减量周选接近的一片";
+  const h = hist(ex.id, today, false, ex.from);
+  if (h.length < 2) return "";
+  const a = perf(h[0].x), b = perf(h[1].x);
+  if (a.w !== b.w) return "";
+  return a.full && b.full ? "该加一片了" : !a.full && !b.full ? "连着两次没做满，退一片" : "";
 }
 const virt = t => ({ t:{ w:t.w, r:t.r, s:t.s, deload:t.deload }, sets:Array.from({length:t.s}, () => ({ w:t.w, r:t.r, done:false })), wd:{} });
 
@@ -203,7 +214,7 @@ function draw(){
     L.forEach((ex, i) => {
       const x = xs[i], d = dims(x), done = x.sets.filter(s => s.done).length, fin = done >= d.s;
       const est = !x.swap && !ex.main && !ex.bw && hist(ex.id, today, true).length === 0;
-      const sub = x.swap ? "今天换成了这个，不算进度" : lastLine(ex, today);
+      const sub = x.swap ? "今天换成了这个，不算进度" : [lastLine(ex, today), plateHint(ex, today, wi)].filter(Boolean).join("　");
       h += `<div class="ex${fin ? " fin" : ""}">
         <button class="exh" data-act="open" data-i="${i}">
           <span class="n one">${x.swap ? x.swap.n : ex.n}</span>
@@ -221,8 +232,11 @@ function draw(){
         x.sets.forEach((s, j) => {
           const ed = editing && editing.i === i && editing.j === j;
           h += `<div class="set${s.done ? " done" : ""}"><button class="w" data-act="edit" data-i="${i}" data-j="${j}">${fmtW(s.w)} × ${rep(ex, s.r)}<span class="pen">${ed ? "收起" : "改"}</span></button><button class="tick" data-act="set" data-i="${i}" data-j="${j}" data-key="s${i}-${j}" aria-label="完成">${CHECK}</button></div>`;
+          const typed = x.swap ? x.swap.w > 0 : ex.stack;   // 直接填数字
           if (ed) h += `<div class="ed">
-            <span>重量</span><button data-act="w-" data-i="${i}" data-j="${j}" aria-label="减重量">−</button><b>${fmtW(s.w)}</b><button data-act="w+" data-i="${i}" data-j="${j}" aria-label="加重量">＋</button>
+            <span>重量</span>${typed
+              ? `<input class="win" type="text" inputmode="decimal" autocomplete="off" value="${num(s.w)}" data-i="${i}" data-j="${j}" aria-label="重量（公斤）"><em>kg</em>`
+              : `<button data-act="w-" data-i="${i}" data-j="${j}" aria-label="减重量">−</button><b>${fmtW(s.w)}</b><button data-act="w+" data-i="${i}" data-j="${j}" aria-label="加重量">＋</button>`}
             <span>次数</span><button data-act="r-" data-i="${i}" data-j="${j}" aria-label="减次数">−</button><b>${s.r}</b><button data-act="r+" data-i="${i}" data-j="${j}" aria-label="加次数">＋</button></div>`;
         });
         if (showAlt[i]){
@@ -294,15 +308,33 @@ function onClick(ev){
   draw();
 }
 
+// 填重量：这一组和后面还没做的组一起改。不整页重画，只改那几行的字，免得输入框失焦时吞掉紧接着的那一下点击
+function onChange(ev){
+  const el = ev.target; if (!el.matches?.("input.win")) return;
+  const i = +el.dataset.i, j = +el.dataset.j, ex = exs()?.[i]; if (!ex) return;
+  const x = getX(ex, true), v = parseFloat(String(el.value).replace(",", "."));
+  if (!isFinite(v) || v < 0 || v > 500){ el.value = num(x.sets[j].w); return; }
+  const nw = Math.round(v*100)/100;
+  for (let k = j; k < x.sets.length; k++) if (k === j || !x.sets[k].done){
+    x.sets[k].w = nw;
+    const t = root.querySelector(`button.w[data-i="${i}"][data-j="${k}"]`)?.firstChild;
+    if (t && t.nodeType === 3) t.nodeValue = `${fmtW(nw)} × ${rep(ex, x.sets[k].r)}`;
+  }
+  el.value = num(nw);
+  saveDoc("train", 800);
+}
+function onFocus(ev){ const el = ev.target; if (el.matches?.("input.win")) setTimeout(() => { try { el.setSelectionRange(0, el.value.length); } catch(e) {} }, 0); }
+
 export function renderTrain(view, opts = {}){
   onPage = true; if (opts.toast) toastFn = opts.toast;
-  root = view; root.onclick = onClick;
+  root = view; root.onclick = onClick; root.onchange = onChange;
+  if (!root.__winFocus){ root.__winFocus = true; root.addEventListener("focusin", onFocus); }
   draw();
   if (timerEl) timerEl.hidden = !(tRunning || timerEl.classList.contains("end"));
 }
 export function leaveTrain(){
   onPage = false;
-  if (root && root.onclick === onClick) root.onclick = null;
+  if (root && root.onclick === onClick){ root.onclick = null; root.onchange = null; }
   if (timerEl) timerEl.hidden = true;
   if (wl){ try { wl.release(); } catch(e) {} wl = null; }
 }
