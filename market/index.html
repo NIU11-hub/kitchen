@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>子俊的市场终端</title>
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#141619">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -14,12 +15,12 @@
    PICTURE: 右侧"新闻 × 持仓"影响表和传导链，是整页的核心
    COLOUR and TYPE: 暖灰纸色底，白色面板；只有涨跌用红绿（红涨绿跌）并配箭头；持仓用一种灰蓝标记。Inter + 思源黑体，数字等宽
    LAYOUT: 顶部行情条；三列：持仓与股票表 / 走势图与人话 / 影响表与传导链；窄屏依次堆叠 */
-:root{color-scheme:light;
+:root{color-scheme:dark;
 --bg:light-dark(#f3f2ee,#141619);--panel:light-dark(#ffffff,#1c1f23);--ink:light-dark(#1d2125,#e5e7e9);
 --mute:light-dark(#6b7177,#9aa1a8);--rule:light-dark(#e3e1db,#2c3035);--soft:light-dark(#f7f6f2,#202328);
 --up:light-dark(#c2483b,#e2735f);--dn:light-dark(#2f7a55,#5db88b);--acc:light-dark(#3d6997,#86abd6);
 --accbg:light-dark(#ecf1f7,#22303e)}
-:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,"Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
