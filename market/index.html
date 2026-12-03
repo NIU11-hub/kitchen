@@ -96,6 +96,9 @@ a{color:var(--acc)}
 .cact button.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .cact button:disabled{opacity:.5;cursor:default}
 @media(max-width:600px){.big{font-size:24px}.crow{grid-template-columns:minmax(0,1fr) 88px 88px}.fig{height:220px}.ftab th:nth-child(4),.ftab td:nth-child(4){display:none}}
+.ptab tbody tr{cursor:default}.ptab tbody tr:hover{background:none}
+.bar{height:4px;background:var(--rule);border-radius:2px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+#plansum{font-size:13px;line-height:1.6;margin:0 0 8px}#planl li{font-size:13px;line-height:1.6}#planl li.warn{color:var(--up)}
 @media(prefers-reduced-motion:no-preference){tbody tr,.tk button{transition:background .15s}}
 </style>
 <style>.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dn);margin-right:6px;vertical-align:1px}.live.off{background:var(--mute)}
@@ -119,6 +122,12 @@ a{color:var(--acc)}
       <div class="yd" id="pfyd"></div>
       <table class="ftab"><thead><tr><th>基金</th><th class="r">金额</th><th class="r">持有收益</th><th class="r">最新净值</th></tr></thead><tbody id="funds"></tbody></table>
       <form id="cal" hidden autocomplete="off"></form>
+    </section>
+    <section class="p" id="plan" hidden>
+      <h2><span>定投计划</span><small id="planas"></small></h2>
+      <div id="plansum"></div>
+      <table class="ptab"><thead><tr><th>基金 · 每次扣款</th><th class="r">已投 / 计划（元）</th><th class="r">投完</th><th class="r">目标</th></tr></thead><tbody id="planb"></tbody></table>
+      <ul class="lst" id="planl"></ul>
     </section>
     <section class="p">
       <h2>自选股 <small>A 股</small></h2>
@@ -212,8 +221,8 @@ const F={
 };
 const ORDER={ticker:['hs300','spx','ixic','hsi','gold','brent','wti','udi','usdcnh','gbpcnh','us10y'],watch:['xr','icbc','tsg','hlzj'],cn:['c300308','c600519','c300750','c601318','c300502','c600036','c601899','c603259','c000333','c600900'],us:['NVDA','GOOGL','AAPL','MSFT','AMZN','AVGO','META','TSLA','BRKB']};
 const FUNDS=Object.keys(F);
-/* 持仓起点：11-27 支付宝截图校准后的份额和成本（Supabase 读不到时才用） */
-const PF0={funds:{f000051:{shares:197.17,cost:300},f000216:{shares:51.61,cost:140},f017641:{shares:37.87,cost:60},f096001:{shares:23.55,cost:65}},pending:35,base:'支付宝截图 11-27',asOf:'手动校准 11-27 14:15'};
+/* 持仓起点：12-03 支付宝截图校准后的份额和成本（Supabase 读不到时才用） */
+const PF0={funds:{f000051:{shares:324.17,cost:500},f000216:{shares:75.93,cost:205},f017641:{shares:62.29,cost:100},f096001:{shares:32.31,cost:90}},pending:310,base:'支付宝截图 12-03',asOf:'手动校准 12-03 10:44'};
 const SB_URL='https://rtruaxhnampxfriclbma.supabase.co',SB_KEY='sb_publishable_r9Has0Lhas1EIvYyRz7WEA_7zafNMO5',PF_ID='market_pf';
 const UT='fa5fd1943c7b386f172d6893dbfba10b';
 
@@ -290,7 +299,7 @@ function renderMatrix(){const n=C().news;if(!n)return;$('ndate').textContent=n.d
 function renderDetail(){const n=C().news;if(!n||!S.cell)return;const it=(n.items||[]).find(x=>x.id===S.cell[0]);if(!it)return;const col=(n.cols||[]).find(c=>c.k===S.cell[1])||{};const m=it.imp&&it.imp[S.cell[1]];const srcs=(it.srcs||[]).map(s=>safeUrl(s.u)?`<a href="${esc(safeUrl(s.u))}" target="_blank" rel="noopener">${esc(s.n)}</a>`:esc(s.n)).join('　');let body=`<h2>${esc(it.title||it.t)}</h2><p style="margin:0 0 8px;line-height:1.65">${esc(it.what)}</p><div class="lg">来源：${srcs}</div>`;if(m&&m.d){body+=`<div style="margin-top:12px"><span class="tag">对 ${esc(col.full||col.n)}</span><span class="tag ${cls(m.d)}">${m.d>0?'利好':'利空'}</span><span class="tag">影响${['','弱','中','强'][m.s||1]}</span></div><div class="chain">${(m.chain||[]).map(c=>`<span>${esc(c)}</span>`).join('<i>→</i>')}</div><div class="plain"><b>人话</b>${esc(m.plain)}</div><div class="who">判断来源：${esc(m.who||'')}</div>`}else{body+=`<div class="plain" style="margin-top:12px"><b>对 ${esc(col.full||col.n||'')}</b>这条新闻对它基本没有直接影响。</div>`}$('det').innerHTML=body}
 function renderLearn(){const l=C().news&&C().news.learn;if(!l)return;const u=l.src&&safeUrl(l.src.u);$('learn').innerHTML=`<h2>今天学一个词 <small>${esc(l.term)}</small></h2><p style="margin:0;line-height:1.7">${esc(l.text)}</p>${u?`<div class="who">例子出处：<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l.src.n)}</a></div>`:''}`}
 function renderSrc(){const ok=S.lastQ&&Date.now()-S.lastQ<5*60e3;const t=S.lastQ?new Date(S.lastQ).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';$('upd').innerHTML=`<span class="live ${ok?'':'off'}"></span>${ok?`行情 ${esc(t)} 刷新（交易所延时约 15 分钟，每分钟自动刷新）`:'行情暂时读不到'}　·　人话和新闻更新于 ${esc(C().updatedAt||'—')}　·　红涨绿跌`;$('srcs').innerHTML=(C().srcNotes||[]).map(t=>`<div>${esc(t)}</div>`).join('')}
-function all(){renderTicker();renderPf();renderTables();renderChart();renderSrc();renderMatrix();renderDetail();renderLearn()}
+function all(){renderPlan();renderTicker();renderPf();renderTables();renderChart();renderSrc();renderMatrix();renderDetail();renderLearn()}
 async function select(k){if(!item(k))return;S.sel=k;renderTicker();renderPf();renderTables();renderChart();if(!S.hist[k]&&Q[k]){try{await loadHist(k)}catch(e){S.hist[k]=[]}if(S.sel===k)renderChart()}}
 
 /* ---------- 交互 ---------- */
@@ -298,6 +307,27 @@ document.addEventListener('click',e=>{const c=e.target.closest('.cell');if(c){S.
 $('q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=$('q').value.trim().toLowerCase();if(!v)return;const k=[...FUNDS,...Object.keys(Q)].find(k=>{const it=item(k);return it&&((it.n||'').toLowerCase().includes(v)||(it.c||'').toLowerCase().includes(v))});if(k){select(k);$('q').value=''}else{$('q').value='';$('q').placeholder='没找到，换个名称或代码试试'}});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==$('q')){e.preventDefault();$('q').focus()}});
 new ResizeObserver(()=>draw()).observe($('fig'));
+
+/* ---------- 定投计划 ---------- */
+const mdTxt=s=>`${+s.slice(5,7)} 月 ${+s.slice(8,10)} 日`;
+function planDays(f,P){const cn=new Set(P.cnClosed||[]),us=new Set(P.usClosed||[]);const out=[];const d=new Date(f.start+'T00:00:00Z');for(let g=0;out.length<f.n&&g<900;g++){const s=d.toISOString().slice(0,10),wd=d.getUTCDay();if(wd>0&&wd<6&&!cn.has(s)&&(f.freq==='d'?!us.has(s):wd===f.wd))out.push(s);d.setUTCDate(d.getUTCDate()+1)}return out}
+function renderPlan(){
+ const P=C().plan,el=$('plan');if(!P||!P.funds){el.hidden=true;return}el.hidden=false;
+ const bj=new Date(Date.now()+8*3600e3),today=bj.toISOString().slice(0,10),hr=bj.getUTCHours();
+ const isDone=s=>s<today||(s===today&&hr>=15);
+ let tFin=0,tInv=0;const flow=[];const ends=[];
+ const rows=FUNDS.map(k=>{const f=P.funds[k];if(!f)return '';const ds=planDays(f,P);ds.forEach(s=>{if(s>P.base)flow.push([s,f.amt])});const done=ds.filter(isDone).length,left=ds.length-done;const inv=f.base+done*f.amt,fin=f.base+ds.length*f.amt;tFin+=fin;tInv+=inv;const end=ds[ds.length-1];if(end)ends.push([end,f.sn,left]);
+  return `<tr class="hold"><td><div class="nm2">${esc(f.sn)}</div><div class="code">${f.freq==='w'?'每周四':'每个交易日'} ${esc(f.amt)} 元${f.lim?' · '+esc(f.lim):''}</div></td><td class="r num">${esc(fx(inv,0))} / ${esc(fx(fin,0))}<div class="bar" role="img" aria-label="完成 ${esc(fx(inv/fin*100,0))}%"><i style="width:${Math.min(100,inv/fin*100).toFixed(1)}%"></i></div></td><td class="r num">${left>0?esc(mdTxt(end)):'已投完'}<div class="code">${left>0?`还剩 ${left} 次`:'记得终止定投'}</div></td><td class="r num">${esc(f.pct)}%</td></tr>`}).join('');
+ $('planb').innerHTML=rows;
+ $('planas').textContent=P.set?`${P.set}定`:'';
+ $('plansum').innerHTML=`计划一共投 <b class="num">${esc(fx(tFin,0))}</b> 元，按扣款计划现在约投了 <b class="num">${esc(fx(tInv,0))}</b> 元（${esc(fx(tInv/tFin*100,0))}%）。四只都投完后，比例是 ${FUNDS.map(k=>P.funds[k]?esc(P.funds[k].pct):'').join(' / ')}。`;
+ const li=[];
+ if(P.inflow&&!P.inflow.done&&P.cash0!=null){flow.sort((a,b)=>a[0]<b[0]?-1:1);let c=P.cash0,dry=null;for(const [s,a] of flow){c-=a;if(c<0){dry=s;break}}if(dry)li.push(`<li class="warn">四只都从余额宝扣款。${esc(mdTxt(P.base))}余额宝剩下的 ${esc(fx(P.cash0))} 元按计划扣到 ${esc(mdTxt(dry))}前后就不够了，${esc(P.inflow.what)} ${esc(P.inflow.amt)} 元最晚要在那之前转进余额宝。</li>`)}
+ const byEnd={};ends.forEach(([e,n,l])=>{if(l>0)(byEnd[e]=byEnd[e]||[]).push(n)});
+ Object.keys(byEnd).sort().forEach(e=>{const ns=byEnd[e];li.push(`<li>${esc(mdTxt(e))}：${esc(ns.join('、'))}最后一次扣款，之后去支付宝终止${ns.length>1?'这几只':'它'}的定投。</li>`)});
+ (P.notes||[]).forEach(t=>li.push(`<li class="code">${esc(t)}</li>`));
+ $('planl').innerHTML=li.join('');
+}
 
 /* ---------- 校准 ---------- */
 const num=v=>{const t=String(v??'').trim().replace(/[,，\s]/g,'').replace(/[−–]/g,'-');return t===''?NaN:Number(t)};
@@ -310,7 +340,7 @@ $('cal').addEventListener('submit',async e=>{e.preventDefault();const msg=$('cal
 /* ---------- 启动和刷新 ---------- */
 async function refreshQuotes(){try{await loadQuotes()}catch(e){console.warn('quotes',e)}renderTicker();renderTables();renderChart();renderSrc()}
 async function boot(){
- const tasks=[loadContent().then(()=>{renderMatrix();renderLearn();renderSrc();renderTables();renderChart()}),loadPf().then(renderPf),refreshQuotes()];
+ const tasks=[loadContent().then(()=>{renderMatrix();renderLearn();renderSrc();renderTables();renderChart();renderPlan()}),loadPf().then(renderPf),refreshQuotes()];
  FUNDS.forEach(k=>tasks.push(loadFund(k).then(()=>{renderPf();if(S.sel===k)renderChart()})));
  ORDER.ticker.forEach(k=>tasks.push(loadHist(k).then(renderTicker).catch(()=>{})));
  await Promise.allSettled(tasks);all();
