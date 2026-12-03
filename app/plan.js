@@ -1,7 +1,9 @@
 // 素日的训练计划。4 周一个周期：第 1、3 周是单周，第 2 周是双周，第 4 周减量（按双周练，重量九折、每个动作少一组）。
 // 一个位置写成 [单周, 双周] 就是隔周轮换；只写一个就每周都一样（主项固定，方便看进步）。
 // w 起始重量（kg，哑铃写单只），r 次数，s 组数；step 做满两次后加多少，drop 连续两次没做满退多少。
-// main: 主项，带热身组（按目标重量的比例算，0 表示空杆 20kg）。from: 只看这天之后的记录算进度（换计划时重新起步）。
+// main: 主项。from: 只看这天之后的记录算进度（换计划时重新起步）。
+// ramp: 热身组，按第一组正式重量的比例算（0 表示空杆 20kg）；主项和推肩爬坡，FEEL 是换了发力方式的第二个复合动作先来一组试重。
+// warm: 通用热身，按当天练的部位配；写成 [动作, 一句做法] 就在下面显示一行小字。
 // bw: 自重或计时动作，做满了加 inc（默认 1），最多到 max（默认 12）。u: 次数的单位（米、秒）；each: 每侧。
 // 辅助动作同一个 id 共用记录：上周实际练到多少，这次就接着多少。
 // stack: 龙门架、插销器械这类片重不规则的动作。重量直接填实际数字，下次接着上次填的，不自动加；连续两次做满只提示"该加一片了"。
@@ -10,6 +12,7 @@ export const SWITCH = "2026-10-16";  // 从这天起按新计划练（10-16 到 
 
 const UP = 2.5, LOW = 5, DB = 2;
 const RAMP = [[0,10],[.5,5],[.7,3],[.85,1]];
+const FEEL = [[.6,6]];   // 试重一组：正式重量的 6 成做 6 个
 
 // 腿日两天共用的附项
 const legext  = { id:"legext", n:"腿屈伸", w:45, r:12, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["单腿腿屈伸",20,12,2]] };
@@ -19,12 +22,15 @@ const deadbug = { id:"deadbug", n:"死虫", w:0, r:10, s:2, rest:45, step:0, dro
 export const PLAN = {
   upA: {
     name: "上肢 A", mins: 60,
-    warm: ["划船机　5 分钟", "弹力带肩外旋　2 × 15"],
+    warm: ["划船机　5 分钟",
+      ["侧卧开书　8 次每侧", "侧躺压住膝盖，上面的手往后打开"],
+      ["弹力带拉开　15 次", "直臂拉到胸前，肩胛往后夹"],
+      "弹力带肩外旋　15 次每侧"],
     ex: [
       { id:"bench", n:"卧推", w:90, r:5, s:3, rest:180, step:UP, drop:5, main:true, ramp:RAMP, from:SWITCH,
         alt:[["史密斯卧推",80,6,3],["哑铃卧推",34,8,3]] },
-      [ { id:"csdbrow", n:"胸托哑铃划船", w:26, r:10, s:3, rest:120, step:DB, drop:DB*2, alt:[["器械划船",70,10,3],["单臂哑铃划船",30,10,3]] },
-        { id:"pulldown", n:"高位下拉", w:60, r:10, s:3, rest:120, step:LOW, drop:5, stack:true, alt:[["器械下拉",60,10,3]] } ],
+      [ { id:"csdbrow", n:"胸托哑铃划船", w:26, r:10, s:3, rest:120, step:DB, drop:DB*2, ramp:FEEL, alt:[["器械划船",70,10,3],["单臂哑铃划船",30,10,3]] },
+        { id:"pulldown", n:"高位下拉", w:60, r:10, s:3, rest:120, step:LOW, drop:5, stack:true, ramp:FEEL, alt:[["器械下拉",60,10,3]] } ],
       [ { id:"latraise", n:"哑铃侧平举", w:10, r:15, s:2, rest:60, step:DB, drop:DB, alt:[["绳索侧平举",7.5,15,2]] },
         { id:"cablelat", n:"绳索侧平举", w:7.5, r:15, s:2, rest:60, step:UP, drop:UP, stack:true, alt:[["哑铃侧平举",10,15,2]] } ],
       [ { id:"pushdown", n:"绳索下压", w:30, r:12, s:2, rest:60, step:UP, drop:5, stack:true, alt:[["绳索过头臂屈伸",25,12,2]] },
@@ -35,12 +41,15 @@ export const PLAN = {
   },
   lowA: {
     name: "下肢 A　深蹲", mins: 60,
-    warm: ["单车　5 分钟", "徒手深蹲　2 × 10"],
+    warm: ["单车　5 分钟",
+      ["90/90 换腿　8 次每侧", "坐地两腿弯成 90 度，膝盖左右来回倒"],
+      ["靠墙脚踝前推　10 次每侧", "脚跟踩实，膝盖往前碰墙"],
+      ["高脚杯深蹲　8 次", "拿个轻哑铃，蹲到底停 2 秒"]],
     ex: [
       { id:"squat", n:"深蹲", w:115, r:5, s:3, rest:180, step:LOW, drop:5, main:true, ramp:RAMP, from:SWITCH,
         alt:[["史密斯深蹲",100,6,3],["哈克深蹲",90,8,3]] },
       [ { id:"hipabd", n:"器械臀外展", w:50, r:15, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["弹力带蟹步",0,15,2],["腿举",160,10,2]] },
-        { id:"rdl", n:"罗马尼亚硬拉", w:80, r:8, s:3, rest:150, step:LOW, drop:5, alt:[["哑铃罗马尼亚硬拉",28,10,3]] } ],
+        { id:"rdl", n:"罗马尼亚硬拉", w:80, r:8, s:3, rest:150, step:LOW, drop:5, ramp:FEEL, alt:[["哑铃罗马尼亚硬拉",28,10,3]] } ],
       [ legext, legcurl ],
       [ { id:"calf", n:"站姿提踵", w:80, r:12, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["腿举机提踵",100,15,2]] },
         { id:"scalf", n:"坐姿提踵", w:50, r:15, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["站姿提踵",80,12,2]] } ],
@@ -50,12 +59,15 @@ export const PLAN = {
   },
   upB: {
     name: "上肢 B", mins: 60,
-    warm: ["划船机　5 分钟", "弹力带面拉　2 × 15"],
+    warm: ["划船机　5 分钟",
+      ["泡沫轴胸椎伸展　8 次", "轴横在上背，抱头往后仰"],
+      ["靠墙天使　10 次", "后背和手背贴墙，慢慢上下滑"],
+      "弹力带面拉　15 次"],
     ex: [
-      { id:"ohpdb", n:"坐姿哑铃推肩", w:24, r:8, s:3, rest:150, step:DB, drop:DB*2,
+      { id:"ohpdb", n:"坐姿哑铃推肩", w:24, r:8, s:3, rest:150, step:DB, drop:DB*2, ramp:[[.5,8],[.75,4]],
         alt:[["器械推肩",45,10,3]] },
-      [ { id:"macrow", n:"器械划船", w:70, r:10, s:3, rest:120, step:LOW, drop:5, stack:true, alt:[["胸托 T 杠划船",50,10,3]] },
-        { id:"pullup", n:"引体向上", w:0, r:8, s:3, rest:120, step:0, drop:0, bw:true, alt:[["高位下拉",60,10,3]] } ],
+      [ { id:"macrow", n:"器械划船", w:70, r:10, s:3, rest:120, step:LOW, drop:5, stack:true, ramp:FEEL, alt:[["胸托 T 杠划船",50,10,3]] },
+        { id:"pullup", n:"引体向上", w:0, r:8, s:3, rest:120, step:0, drop:0, bw:true, ramp:FEEL, alt:[["高位下拉",60,10,3]] } ],
       [ { id:"incdb", n:"上斜哑铃卧推", w:28, r:10, s:2, rest:90, step:DB, drop:DB*2, alt:[["上斜史密斯卧推",70,8,2]] },
         { id:"incmac", n:"器械上斜推胸", w:50, r:10, s:2, rest:90, step:LOW, drop:5, stack:true, alt:[["上斜哑铃卧推",28,10,2]] } ],
       [ { id:"curl", n:"哑铃弯举", w:14, r:10, s:2, rest:60, step:DB, drop:DB, alt:[["绳索弯举",25,12,2]] },
@@ -66,12 +78,15 @@ export const PLAN = {
   },
   lowB: {
     name: "下肢 B　硬拉", mins: 60,
-    warm: ["单车　5 分钟", "臀桥　2 × 12"],
+    warm: ["单车　5 分钟",
+      ["最伟大拉伸　5 次每侧", "弓步，手肘往下压，再转身开胸"],
+      ["空杆罗马尼亚硬拉　10 次", "屁股往后推，杠贴着腿到膝下"],
+      "臀桥　12 次"],
     ex: [
       { id:"dead", n:"硬拉", w:120, r:5, s:3, rest:180, step:LOW, drop:5, main:true, ramp:[[.5,5],[.7,3],[.85,1]], from:SWITCH,
         alt:[["六角杠硬拉",125,5,3]] },
-      [ { id:"bss", n:"保加利亚分腿蹲", w:14, r:8, s:3, rest:90, step:DB, drop:DB*2, alt:[["哑铃箭步蹲",14,10,3]] },
-        { id:"hipthrust", n:"杠铃臀推", w:90, r:10, s:3, rest:120, step:LOW, drop:5, alt:[["器械臀推",80,12,3]] } ],
+      [ { id:"bss", n:"保加利亚分腿蹲", w:14, r:8, s:3, rest:90, step:DB, drop:DB*2, ramp:FEEL, alt:[["哑铃箭步蹲",14,10,3]] },
+        { id:"hipthrust", n:"杠铃臀推", w:90, r:10, s:3, rest:120, step:LOW, drop:5, ramp:FEEL, alt:[["器械臀推",80,12,3]] } ],
       [ legcurl, legext ],
       [ { id:"legraise", n:"悬垂举腿", w:0, r:12, s:2, rest:60, step:0, drop:0, bw:true, max:15, alt:[["绳索卷腹",40,15,2]] },
         { id:"cablecrunch", n:"绳索卷腹", w:40, r:15, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["悬垂举腿",0,12,2]] } ],

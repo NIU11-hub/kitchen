@@ -188,6 +188,21 @@ function getX(ex, create){
   return x;
 }
 const dims = x => x.swap || x.t;
+// 热身组：跟着第一组正式重量算，改了重量、换了替代动作都跟着变。换成别的器械不从空杆起；哑铃按 2 kg、器械按 5 kg 取整
+function rampOf(ex, x){
+  if (!ex.ramp) return [];
+  if (ex.bw && !x.swap) return [[0, 3]];   // 自重动作先做 3 个找感觉
+  const n = x.swap ? x.swap.n : ex.n, w0 = x.sets[0]?.w ?? dims(x).w;
+  if (!(w0 > 0)) return [];
+  const st = x.swap ? (/哑铃|壶铃/.test(n) ? 2 : /器械|绳索|下拉/.test(n) ? 5 : 2.5) : ex.step === 2 ? 2 : ex.stack ? 5 : 2.5;
+  const out = [];
+  for (const [p, r] of ex.ramp){
+    if (p === 0 && x.swap) continue;
+    const w = p === 0 ? 20 : round(w0*p, st);
+    if (w > 0 && w < w0 && !out.some(o => o[0] === w)) out.push([w, r]);
+  }
+  return out;
+}
 
 function draw(){
   const now = dayNow(), today = dkey(now), wi = weekInfo(now);
@@ -207,7 +222,8 @@ function draw(){
     const tomorrow = PLAN[dayMap(tm)[tm.getDay()]].name;
     h += `<p class="soon">今天休息，吃好睡好。明天${tomorrow}。</p>`;
   } else {
-    h += `<div class="lbl">热身</div><div class="wus">${P.warm.map((t,i) => `<button class="warmup${e?.wu?.[i] ? " done" : ""}" data-act="wu" data-i="${i}" data-key="wu${i}"><span class="one">${t}</span><span class="tick">${CHECK}</span></button>`).join("")}</div>`;
+    h += `<div class="lbl">热身</div><div class="wus">${P.warm.map((w,i) => { const [t, c] = Array.isArray(w) ? w : [w];
+      return `<button class="warmup${e?.wu?.[i] ? " done" : ""}" data-act="wu" data-i="${i}" data-key="wu${i}"><span class="wt"><span class="one">${t}</span>${c ? `<span class="cue one">${c}</span>` : ""}</span><span class="tick">${CHECK}</span></button>`; }).join("")}</div>`;
     h += `<div class="lbl">动作</div>`;
     const xs = L.map(ex => getX(ex, false));
     if (openIdx === null){ openIdx = xs.findIndex(x => x.sets.filter(s => s.done).length < dims(x).s); }
@@ -222,8 +238,8 @@ function draw(){
         </button>${sub ? `<div class="last one">${sub}</div>` : ""}`;
       if (openIdx === i){
         h += `<div class="exb">`;
-        if (ex.main && !x.swap){
-          const ramp = ex.ramp.map(([p,r]) => [p === 0 ? 20 : round(d.w*p, 2.5), r]).filter(([w]) => w < d.w);
+        {
+          const ramp = rampOf(ex, x);
           if (ramp.length){
             h += `<div class="sub">热身组</div>` + ramp.map(([w,r],j) => `<div class="set warm${x.wd?.[j] ? " done" : ""}"><span class="w">${fmtW(w)} × ${r}</span><button class="tick" data-act="wset" data-i="${i}" data-j="${j}" data-key="w${i}-${j}" aria-label="完成">${CHECK}</button></div>`).join("");
             h += `<div class="sub">正式组</div>`;
