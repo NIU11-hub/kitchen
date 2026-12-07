@@ -1,5 +1,5 @@
 // 训练页：热身、热身组、逐组打勾、改次数重量、换动作、组间计时、上次成绩、自动加重（龙门架和器械直接填实际重量）
-import { PLAN, START, SWITCH, BY_DAY, PICK, OLD_DAY, OLD_PICK } from "./plan.js";
+import { PLAN, START, SWITCH, EXTRA, BY_DAY, PICK, OLD_DAY, OLD_PICK } from "./plan.js";
 import { docs, saveDoc } from "./db.js";
 
 const pad = n => String(n).padStart(2,"0");
@@ -14,12 +14,19 @@ const mmss = s => `${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
 const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- 周期 ---------- */
+const utc = s => { const [y,m,dd] = s.split("-").map(Number); return Date.UTC(y, m-1, dd); };
 function weekInfo(d){
   const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  const [y,m,dd] = START.split("-").map(Number), b = Date.UTC(y, m-1, dd);
-  const days = Math.floor((a-b)/864e5);
+  const days = Math.floor((a-utc(START))/864e5);
   if (days < 0) return { before:true, wk:0, deload:false };
-  const wk = Math.floor(days/7) % 4 + 1;
+  // 插进来的周：这周按指定的周练、不减量；它之后的周往后顺
+  let n = Math.floor(days/7);
+  for (const [mon, wk] of Object.entries(EXTRA || {})){
+    const x = Math.floor((a-utc(mon))/864e5);
+    if (x >= 0 && x < 7) return { wk, deload:false, extra:true };
+    if (x >= 7) n--;
+  }
+  const wk = n % 4 + 1;
   return { wk, deload: wk === 4 };
 }
 // 新计划开始前还按旧的排；[单周, 双周] 按周数挑一个
@@ -140,7 +147,7 @@ function weekText(){
   const es = Object.values(docs.train.log).filter(e => e.date >= from && e.date <= to).sort((a,b) => a.date < b.date ? -1 : 1);
   for (const e of es){
     const [y,m,d] = e.date.split("-").map(Number), dt = new Date(y, m-1, d), P = PLAN[e.sid] || { name:e.sid };
-    const wi = weekInfo(dt), head = `${m}.${d} 周${WEEK[dt.getDay()]}　${P.name}${wi.before ? "" : `（第 ${wi.wk} 周）`}`;
+    const wi = weekInfo(dt), head = `${m}.${d} 周${WEEK[dt.getDay()]}　${P.name}${wi.before ? "" : wi.extra ? "（正常周）" : `（第 ${wi.wk} 周）`}`;
     if (P.cardio){ if (e.cardio) out.push("", `${head}：做了`); continue; }
     const order = (P.ex || []).flatMap(x => [].concat(x).map(z => z.id));
     const ids = Object.keys(e.ex || {}).sort((a,b) => order.indexOf(a) - order.indexOf(b));
@@ -181,9 +188,14 @@ function sess(create){
   return e;
 }
 function getX(ex, create){
-  const now = dayNow(), today = dkey(now), e = sess(create);
-  if (e?.ex?.[ex.id]) return e.ex[ex.id];
-  const x = virt(target(ex, today, weekInfo(now)));
+  const now = dayNow(), today = dkey(now), e = sess(create), wi = weekInfo(now);
+  if (e?.ex?.[ex.id]){
+    // 减量挪过周：今天已经点开、但一组还没做的动作，按新的目标重算
+    const old = e.ex[ex.id];
+    if (!!old.t.deload !== !!wi.deload && !old.swap && !old.sets.some(s => s.done)) e.ex[ex.id] = virt(target(ex, today, wi));
+    return e.ex[ex.id];
+  }
+  const x = virt(target(ex, today, wi));
   if (create) e.ex[ex.id] = x;
   return x;
 }
@@ -208,7 +220,7 @@ function draw(){
   const now = dayNow(), today = dkey(now), wi = weekInfo(now);
   if (viewDay !== today){ viewDay = today; sel = null; openIdx = null; editing = null; showAlt = {}; }
   const id = sid(), P = PLAN[id], L = resolve(P, wi), e = sess(false);
-  const wk = wi.before ? "周一开始第 1 周" : wi.deload ? "第 4 周　减量周" : `第 ${wi.wk} 周　${even(wi) ? "双周" : "单周"}`;
+  const wk = wi.before ? "周一开始第 1 周" : wi.deload ? "第 4 周　减量周" : `${wi.extra ? "正常周" : `第 ${wi.wk} 周`}　${even(wi) ? "双周" : "单周"}`;
   let h = `<section class="page train">
     <div class="top"><i></i><span>${now.getMonth()+1}.${now.getDate()}　周${WEEK[now.getDay()]}</span><span class="r">${wk}</span></div>
     <div class="ttl">${P.name}</div>
