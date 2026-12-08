@@ -102,7 +102,29 @@ a{color:var(--acc)}
 @media(prefers-reduced-motion:no-preference){tbody tr,.tk button{transition:background .15s}}
 </style>
 <style>.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dn);margin-right:6px;vertical-align:1px}.live.off{background:var(--mute)}
-.yd{font-size:12px;color:var(--mute);margin:-4px 0 10px}</style>
+.yd{font-size:12px;color:var(--mute);margin:-4px 0 10px}
+/* 论点卡、估值、再平衡 */
+#thesis h3,#rebal h3{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
+#thesis .role{font-size:13px;color:var(--mute);margin:-4px 0 8px}
+#thesis ol{margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.65}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:520px){.kv{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kv div{background:var(--soft);border-radius:8px;padding:7px 10px}.kv b{display:block;font-size:17px;font-weight:600}.kv span{font-size:12px;color:var(--mute)}
+.fm{font-size:12px;color:var(--mute);line-height:1.6;margin-top:6px}
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tl li{border-top:1px solid var(--rule);padding-top:8px;line-height:1.6;font-size:13.5px}
+.tl li:first-child{border-top:0;padding-top:0}
+.tl .h{font-weight:500}.tl .sub2{color:var(--mute);font-size:12.5px}
+.st{display:inline-block;font-size:12px;padding:0 7px;border-radius:999px;background:var(--soft);margin-right:6px;white-space:nowrap;font-weight:500}
+.st.s1{color:var(--acc)}.st.s0{color:var(--mute)}.st.sx{color:var(--up)}
+.bb{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:520px){.bb{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bb div{background:var(--soft);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.6}.bb b{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.wtab tbody tr{cursor:pointer}
+@media(max-width:400px){.wtab th:nth-child(4),.wtab td:nth-child(4){display:none}}
+#rebal{margin-top:12px;border-top:1px solid var(--rule);padding-top:4px}
+#rebal p{margin:0 0 6px;font-size:13px;line-height:1.6}
+.rtab tbody tr{cursor:default}.rtab tbody tr:hover{background:none}</style>
 </head>
 <body>
 <header>
@@ -128,10 +150,12 @@ a{color:var(--acc)}
       <div id="plansum"></div>
       <table class="ptab"><thead><tr><th>基金 · 每次扣款</th><th class="r">已投 / 计划（元）</th><th class="r">投完</th><th class="r">目标</th></tr></thead><tbody id="planb"></tbody></table>
       <ul class="lst" id="planl"></ul>
+      <div id="rebal"></div>
     </section>
     <section class="p">
-      <h2>自选股 <small>A 股</small></h2>
-      <table><thead><tr><th>名称</th><th class="r">价格</th><th class="r">涨跌</th></tr></thead><tbody id="watch"></tbody></table>
+      <h2>自选股 <small>A 股观察名单，没买</small></h2>
+      <table class="wtab"><thead><tr><th>名称</th><th class="r">价格</th><th class="r">涨跌</th><th class="r">市盈率</th><th class="r">股息率</th></tr></thead><tbody id="watch"></tbody></table>
+      <div class="lg">市盈率、股息率按现价和最新财报实时算。点一只看它的论点卡。</div>
     </section>
   </div>
   <div class="col">
@@ -145,6 +169,7 @@ a{color:var(--acc)}
       <div class="plain" id="cplain"><b>人话</b><span></span></div>
       <div id="cnews"></div>
     </section>
+    <section class="p" id="thesis" hidden></section>
     <section class="p">
       <h2>重要股票 <small>你持有的指数里权重最大的公司</small></h2>
       <div class="tabs" id="bigtabs"><button data-t="cn" aria-pressed="true">沪深300 前十</button><button data-t="us" aria-pressed="false">标普500 前列</button></div>
@@ -290,11 +315,48 @@ function renderPf(){
  $('pfsum').innerHTML=[['总金额（元）',ok?fx(ta):'—',''],['持有收益（元）',ok?sg(fx(tg)):'—',cls(tg)],['收益率',gp!=null?sg(fx(gp))+'%':'—',cls(gp)],['待确认（元）',fx(pf.pending),'']].map(([a,b,c])=>`<div><span>${a}</span><b class="num ${c}">${esc(b)}</b></div>`).join('');
  $('pfyd').innerHTML=ok?`最新一个净值日四只合计 <span class="${cls(yd)}">${esc(sg(fx(yd)))} 元</span>　·　金额 = 份额 × 最新净值，打开网页时自动算`:'';
  $('pfas').textContent=pf.asOf?`基准：${pf.asOf}`:'';
+ renderRebal();
 }
 function rowQ(k,w){const it=item(k);return `<tr data-k="${esc(k)}" class="${S.sel===k?'sel':''}"><td><div class="nm2">${esc(it.n)}</div><div class="code">${esc(it.c||'')}</div></td>${w?`<td class="r num">${it.w!=null?esc(fx(it.w))+'%':'—'}</td>`:''}<td class="r num">${esc(fx(it.px,it.dp))}</td><td class="r num ${cls(chgVal(it))}">${esc(chgTxt(it))}</td></tr>`}
-function renderTables(){$('watch').innerHTML=ORDER.watch.map(k=>rowQ(k,false)).join('');let list=S.big==='cn'?ORDER.cn:ORDER.us;if(S.big==='us'){list=[...list].sort((a,b)=>(item(b).w??-1)-(item(a).w??-1))}$('big').innerHTML=list.map(k=>rowQ(k,true)).join('');document.querySelectorAll('#bigtabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.big));$('bignote').textContent=(C().notes&&C().notes[S.big])||''}
+/* 观察股估值：现价 + content.json 里论点卡的财报数字 */
+function val(k){const T=C().thesis,c=T&&T.cards&&T.cards[k];if(!c||!c.fin)return {};const f=c.fin,px=S.live[k]&&S.live[k].px;return {c,f,px,pe:px&&f.eps>0?px/f.eps:null,pb:px&&f.bvps>0?px/f.bvps:null,dy:px&&f.dps!=null?f.dps/px*100:null}}
+function rowW(k){const it=item(k),v=val(k);return `<tr data-k="${esc(k)}" class="${S.sel===k?'sel':''}"><td><div class="nm2">${esc(it.n)}</div><div class="code">${esc(it.c||'')}</div></td><td class="r num">${esc(fx(it.px,it.dp))}</td><td class="r num ${cls(chgVal(it))}">${esc(chgTxt(it))}</td><td class="r num">${esc(fx(v.pe,1))}</td><td class="r num">${v.dy!=null?esc(fx(v.dy,2))+'%':'—'}</td></tr>`}
+function renderThesis(){
+ const el=$('thesis'),k=S.sel,v=val(k);if(!v.c){el.hidden=true;el.innerHTML='';return}
+ const T=C().thesis,c=v.c,f=v.f,it=item(k);
+ const ST={'1':['s1','✓ 成立'],'0':['s0','… 要盯'],'-1':['sx','✗ 不成立']},CK={'1':['s1','✓ 没问题'],'0':['s0','! 要盯'],'-1':['sx','✗ 警示']};
+ const tag=(m,x)=>{const t=m[String(x)]||m['0'];return `<span class="st ${t[0]}">${esc(t[1])}</span>`};
+ const link=s=>s&&safeUrl(s.u)?`<a href="${esc(safeUrl(s.u))}" target="_blank" rel="noopener">${esc(s.n)}</a>`:esc(s&&s.n||'');
+ const anc=(c.anchors||[]).map(a=>{const d=v.px?(a.v/v.px-1)*100:null;return `<li><span class="h num">${esc(a.n)} ${esc(fx(a.v))} 元</span>${d!=null?` <span class="sub2">比现价${d>=0?'高':'低'} ${esc(fx(Math.abs(d),1))}%</span>`:''}<div class="sub2">${esc(a.how)}</div></li>`}).join('');
+ el.innerHTML=`<h2><span>论点卡 · ${esc(it.n)}</span><small>${esc(T.asof||'')} 写</small></h2>
+<div class="role">${esc(c.role||'')}</div>
+<div class="kv"><div><span>市盈率（近四季）</span><b class="num">${esc(fx(v.pe,1))}</b></div><div><span>市净率</span><b class="num">${esc(fx(v.pb,2))}</b></div><div><span>股息率</span><b class="num">${v.dy!=null?esc(fx(v.dy,2))+'%':'—'}</b></div><div><span>ROE（${esc(f.roeNote||'')}）</span><b class="num">${esc(fx(f.roe,2))}%</b></div></div>
+<div class="fm">按现价 ${esc(fx(v.px))} 元和${esc(f.period||'')}数据实时算。市盈率 = 股价 ÷ 每股收益 ${esc(f.eps)} 元（${esc(f.epsNote||'')}）；市净率 = 股价 ÷ 每股净资产 ${esc(f.bvps)} 元（${esc(f.bvpsNote||'')}）；股息率 = 每股分红 ÷ 股价（${esc(f.dpsNote||'')}）。</div>
+<h3>五句话论点</h3><ol>${(c.five||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ol>
+<h3>要验证的假设</h3><ul class="tl">${(c.assume||[]).map(a=>`<li>${tag(ST,a.st)}<span class="h">${esc(a.a)}</span><div>${esc(a.note)}</div><div class="sub2">怎么看：${esc(a.check)} · ${esc(a.freq)}</div></li>`).join('')}</ul>
+<h3>红线：碰到就要重新想</h3><ul class="tl">${(c.red||[]).map(r=>`<li><span class="st ${r.sev==='警告'?'s0':'sx'}">${esc(r.sev)}</span><span class="h">${esc(r.c)}</span><div class="sub2">现在：${esc(r.now)}</div></li>`).join('')}</ul>
+<h3>财报体检</h3><ul class="tl">${(c.checks||[]).map(x=>`<li>${tag(CK,x.f)}<span class="h">${esc(x.k)}</span><div>${esc(x.v)}</div></li>`).join('')}</ul>
+<h3>两边的声音</h3><div class="bb">${c.bull?`<div><b>看多</b>${esc(c.bull.t)} ${link(c.bull.s)}</div>`:''}${c.bear?`<div><b>看空 / 谨慎</b>${esc(c.bear.t)} ${link(c.bear.s)}</div>`:''}</div>
+${anc?`<h3>券商目标价</h3><ul class="tl">${anc}</ul>`:''}
+<div class="fm"><b>下次核对：</b>${esc(c.next||'')}</div>
+<div class="fm">${esc(T.note||'')}</div>
+<div class="fm">来源：${(c.srcs||[]).map(link).join('　')}</div>`;
+ el.hidden=false;
+}
+function renderRebal(){
+ const R=C().rebal,P=C().plan,el=$('rebal');if(!el)return;if(!R||!P||!P.funds){el.innerHTML='';return}
+ const pf=S.pf||{},th=R.th||5;let tot=0,ok=0;FUNDS.forEach(k=>{const a=item(k).amt;if(a!=null){tot+=a;ok++}});
+ const cost=FUNDS.reduce((s,k)=>s+((pf.funds&&pf.funds[k]&&+pf.funds[k].cost)||0),0)+(+pf.pending||0);
+ const buying=cost<(R.start||0);let worst=null;
+ const rows=FUNDS.map(k=>{const f=P.funds[k];if(!f)return '';const a=item(k).amt;const now=ok===FUNDS.length&&tot>0&&a!=null?a/tot*100:null;const gap=now!=null?now-f.pct:null;if(gap!=null&&(!worst||Math.abs(gap)>Math.abs(worst.gap)))worst={sn:f.sn,gap};const hot=!buying&&gap!=null&&Math.abs(gap)>th;return `<tr><td>${esc(f.sn)}</td><td class="r num">${now!=null?esc(fx(now,1))+'%':'—'}</td><td class="r num">${esc(f.pct)}%</td><td class="r num ${hot?'up':''}">${gap!=null?esc(sg(fx(gap,1))):'—'}</td></tr>`}).join('');
+ const bj=new Date(Date.now()+8*3600e3),today=bj.toISOString().slice(0,10);let next='';
+ for(let i=0;i<15&&!next;i++){const y=bj.getUTCFullYear()+Math.floor((bj.getUTCMonth()+i)/12),m=(bj.getUTCMonth()+i)%12+1;if(!(R.months||[]).includes(m))continue;const d=new Date(Date.UTC(y,m-1,1));while(d.getUTCDay()!==0)d.setUTCDate(d.getUTCDate()+1);const s=d.toISOString().slice(0,10);if(s>=today)next=s}
+ let st;if(buying)st=`现在还在买入期：成本合计约 <b class="num">${esc(fx(cost,0))}</b> 元，没到 ${esc(R.start)} 元，比例偏离目标是正常的，不用管。`;else{st=`已经过了买入期。下次检查是 ${next?esc(`${next.slice(0,4)} 年 ${mdTxt(next)}`):'—'}（周日）。`;if(worst&&Math.abs(worst.gap)>th)st+=` 现在${esc(worst.sn)}偏离 ${esc(sg(fx(worst.gap,1)))} 个百分点，超过了 ${esc(th)} 个百分点，到检查那天按规则让新钱多投占比偏低的那只。`;else st+=` 四只都在 ±${esc(th)} 个百分点以内。`}
+ el.innerHTML=`<h3>再平衡规则 <span class="code">${esc(R.set||'')}定</span></h3><p>${st}</p><table class="rtab"><thead><tr><th>基金</th><th class="r">现在</th><th class="r">目标</th><th class="r">差（百分点）</th></tr></thead><tbody>${rows}</tbody></table><ul class="lst">${(R.rule||[]).map(t=>`<li style="font-size:13px;line-height:1.6">${esc(t)}</li>`).join('')}</ul><div class="lg">现在的比例按金额算（金额 = 份额 × 最新净值，不含待确认的钱）。${esc(R.src||'')}</div>`;
+}
+function renderTables(){$('watch').innerHTML=ORDER.watch.map(rowW).join('');let list=S.big==='cn'?ORDER.cn:ORDER.us;if(S.big==='us'){list=[...list].sort((a,b)=>(item(b).w??-1)-(item(a).w??-1))}$('big').innerHTML=list.map(k=>rowQ(k,true)).join('');document.querySelectorAll('#bigtabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.big));$('bignote').textContent=(C().notes&&C().notes[S.big])||''}
 function draw(){const svg=$('chart'),W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const p=pts(S.sel).slice(-S.range);if(p.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--mute)" font-size="13">${S.hist[S.sel]?'这只没有历史走势':'正在读取走势…'}</text>`;$('cpct').innerHTML='';return}const L=8,R=W<520?50:64,T=10,B=24;const vs=p.map(o=>o.v);let mn=Math.min(...vs),mx=Math.max(...vs);const pad=(mx-mn)*0.08||mx*0.01||1;mn-=pad;mx+=pad;const X=i=>L+i/(p.length-1)*(W-L-R),Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B);const it=item(S.sel)||{};const dp=it.dp??2;let g='';for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4,y=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--rule)"/><text x="${W-2}" y="${y+4}" font-size="11" fill="var(--mute)" text-anchor="end">${esc(fx(v,dp>2?3:2))}</text>`}const lab=d=>S.range>100?d.slice(2,7).replace('-','/'):d.slice(5);const xi=W<520?[0,p.length-1]:[0,Math.floor((p.length-1)/2),p.length-1];xi.forEach(i=>{g+=`<text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--mute)" text-anchor="${i===0?'start':i===p.length-1?'end':'middle'}">${esc(lab(p[i].d))}</text>`});const line=p.map((o,i)=>`${X(i).toFixed(1)},${Y(o.v).toFixed(1)}`).join(' ');const area=`${X(0)},${H-B} ${line} ${X(p.length-1)},${H-B}`;const lx=X(p.length-1),ly=Y(vs.at(-1));svg.innerHTML=`${g}<polygon points="${area}" fill="var(--acc)" opacity=".08"/><polyline points="${line}" fill="none" stroke="var(--acc)" stroke-width="1.8"/><circle cx="${lx}" cy="${ly}" r="3.5" fill="var(--acc)"/><line id="xh" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;svg.onmousemove=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-r.left;const i=Math.max(0,Math.min(p.length-1,Math.round((x-L)/(W-L-R)*(p.length-1))));const xh=svg.querySelector('#xh');xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.setAttribute('visibility','visible');const t=$('tip');t.textContent=`${p[i].d.slice(5)}　${fx(p[i].v,dp)}`;t.style.display='block';t.style.left=Math.min(X(i)+8,W-110)+'px';t.style.top=(Y(p[i].v)-28)+'px'};svg.onmouseleave=()=>{$('tip').style.display='none';const xh=svg.querySelector('#xh');if(xh)xh.setAttribute('visibility','hidden')};const ch=(vs.at(-1)/vs[0]-1)*100;const rl={22:'近 1 个月',61:'近 3 个月',250:'近 1 年'}[S.range];$('cpct').innerHTML=`<span class="${cls(chgVal(it))}">最新 ${esc(chgTxt(it))}</span>　<span class="${cls(ch)}">${rl} ${esc(pctTxt(+ch.toFixed(2)))}</span>`}
-function renderChart(){const it=item(S.sel);if(!it)return;$('cname').textContent=it.n;$('ccode').textContent=[it.c,it.kind==='f'?(it.navDate?`净值日期 ${it.navDate}`:''):(it.ts?`更新 ${it.ts}（英国时间）`:'')].filter(Boolean).join(' · ');$('cpx').textContent=fx(it.px,it.dp)+(it.unit&&it.px!=null?it.unit:'');$('cplain').querySelector('span').textContent=it.plain||'';const ns=(C().news&&C().news.items)||[];const hits=ns.filter(n=>n.imp&&n.imp[S.sel]&&n.imp[S.sel].d);$('cnews').innerHTML=hits.length?`<ul class="lst">${hits.map(n=>{const m=n.imp[S.sel];return `<li><span class="${cls(m.d)}">${'▲▼'[m.d>0?0:1].repeat(m.s||1)}</span> <b>${esc(n.t)}</b><div>${esc(m.plain)}</div></li>`}).join('')}</ul>`:'';document.querySelectorAll('#rg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===S.range));draw()}
+function renderChart(){const it=item(S.sel);if(!it)return;$('cname').textContent=it.n;$('ccode').textContent=[it.c,it.kind==='f'?(it.navDate?`净值日期 ${it.navDate}`:''):(it.ts?`更新 ${it.ts}（英国时间）`:'')].filter(Boolean).join(' · ');$('cpx').textContent=fx(it.px,it.dp)+(it.unit&&it.px!=null?it.unit:'');$('cplain').querySelector('span').textContent=it.plain||'';const ns=(C().news&&C().news.items)||[];const hits=ns.filter(n=>n.imp&&n.imp[S.sel]&&n.imp[S.sel].d);$('cnews').innerHTML=hits.length?`<ul class="lst">${hits.map(n=>{const m=n.imp[S.sel];return `<li><span class="${cls(m.d)}">${'▲▼'[m.d>0?0:1].repeat(m.s||1)}</span> <b>${esc(n.t)}</b><div>${esc(m.plain)}</div></li>`}).join('')}</ul>`:'';document.querySelectorAll('#rg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===S.range));draw();renderThesis()}
 function renderMatrix(){const n=C().news;if(!n)return;$('ndate').textContent=n.date||'';const cols=n.cols||[];$('mxh').innerHTML=`<tr><th>新闻</th>${cols.map(c=>`<th data-k="${esc(c.k)}" title="${esc(c.full||c.n)}">${esc(c.n)}</th>`).join('')}</tr>`;$('mxb').innerHTML=(n.items||[]).map(it=>`<tr><td>${esc(it.t)}</td>${cols.map(c=>{const m=it.imp&&it.imp[c.k];const d=m?m.d:0,s=m?m.s||1:0;const on=S.cell&&S.cell[0]===it.id&&S.cell[1]===c.k;const bg=d?`background:color-mix(in srgb,var(--${d>0?'up':'dn'}) ${8+s*8}%,transparent)`:'';return `<td><button class="cell ${d?cls(d):'flat'}" style="${bg}" data-n="${esc(it.id)}" data-k="${esc(c.k)}" aria-pressed="${on}" aria-label="${esc(it.t)} 对 ${esc(c.n)}">${d?(d>0?'▲':'▼').repeat(s):'·'}</button></td>`}).join('')}</tr>`).join('')}
 function renderDetail(){const n=C().news;if(!n||!S.cell)return;const it=(n.items||[]).find(x=>x.id===S.cell[0]);if(!it)return;const col=(n.cols||[]).find(c=>c.k===S.cell[1])||{};const m=it.imp&&it.imp[S.cell[1]];const srcs=(it.srcs||[]).map(s=>safeUrl(s.u)?`<a href="${esc(safeUrl(s.u))}" target="_blank" rel="noopener">${esc(s.n)}</a>`:esc(s.n)).join('　');let body=`<h2>${esc(it.title||it.t)}</h2><p style="margin:0 0 8px;line-height:1.65">${esc(it.what)}</p><div class="lg">来源：${srcs}</div>`;if(m&&m.d){body+=`<div style="margin-top:12px"><span class="tag">对 ${esc(col.full||col.n)}</span><span class="tag ${cls(m.d)}">${m.d>0?'利好':'利空'}</span><span class="tag">影响${['','弱','中','强'][m.s||1]}</span></div><div class="chain">${(m.chain||[]).map(c=>`<span>${esc(c)}</span>`).join('<i>→</i>')}</div><div class="plain"><b>人话</b>${esc(m.plain)}</div><div class="who">判断来源：${esc(m.who||'')}</div>`}else{body+=`<div class="plain" style="margin-top:12px"><b>对 ${esc(col.full||col.n||'')}</b>这条新闻对它基本没有直接影响。</div>`}$('det').innerHTML=body}
 function renderLearn(){const l=C().news&&C().news.learn;if(!l)return;const u=l.src&&safeUrl(l.src.u);$('learn').innerHTML=`<h2>今天学一个词 <small>${esc(l.term)}</small></h2><p style="margin:0;line-height:1.7">${esc(l.text)}</p>${u?`<div class="who">例子出处：<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l.src.n)}</a></div>`:''}`}
@@ -327,6 +389,7 @@ function renderPlan(){
  Object.keys(byEnd).sort().forEach(e=>{const ns=byEnd[e];li.push(`<li>${esc(mdTxt(e))}：${esc(ns.join('、'))}最后一次扣款，之后去支付宝终止${ns.length>1?'这几只':'它'}的定投。</li>`)});
  (P.notes||[]).forEach(t=>li.push(`<li class="code">${esc(t)}</li>`));
  $('planl').innerHTML=li.join('');
+ renderRebal();
 }
 
 /* ---------- 校准 ---------- */
