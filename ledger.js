@@ -7,7 +7,7 @@ import { generate, week, entryFor } from "./menu.js";
 
 export const L = () => store.docs.ledger;
 const save = () => saveDoc("ledger");
-const INBOX_V = 20261018;   // inbox.json 支持的功能版本：加新字段时调大，并在用到的批次里写 minV
+const INBOX_V = 20261218;   // inbox.json 支持的功能版本：加新字段时调大，并在用到的批次里写 minV
 
 /* ---------- 旧数据升级到新分类（只跑一次） ---------- */
 export function migrateLedger() {
@@ -214,6 +214,7 @@ export function calc(month) {
   const dn = cur ? +t.slice(8) : past ? dim : 0;
   const span = dim - st + 1, done = Math.max(0, dn - st + 1);
   const pot = S.goals.reduce((a, g) => a + (+g.s || 0), 0);
+  fd += +S.bal?.adj || 0;   // 按 Monzo 对过账：进账（妈妈打钱、退款、利息）不记成一笔，靠这个把卡里的钱对齐
   const upfront = pm + amort, allocDaily = alloc - pm - amortPlan;
   return { m, byC, byS, byD, alloc, spent, cAlloc, cSpent, stock: round2(stock), upfront: round2(upfront), allocDaily: round2(allocDaily), shares, amort: round2(amort), amortPlan: round2(amortPlan), left: round2(alloc - spent), dim, dn, st, dl: dim - dn + (cur ? 1 : 0), should: alloc * done / span,
     cash: (+S.cash || 0) + fc, card: (+S.card || 0) + fd, remain: (+S.cash || 0) + (+S.card || 0) + fc + fd, cur, pot };
@@ -442,7 +443,7 @@ async function applyInboxOnce() {
   const todo = (box.batches || []).filter(b => b.id && !S.inbox.includes(b.id) && !(+b.minV > INBOX_V));
   if (!todo.length) return;
   const snap = snapshot();
-  let n = 0, sum = 0, paid = [], skipped = 0, inv = 0, regen = false, cleared = false, dropped = [];
+  let n = 0, sum = 0, paid = [], skipped = 0, inv = 0, regen = false, cleared = false, dropped = [], bal = null;
   for (const b of todo) {
     // redo：先删掉这几张记过的小票（店|日期|总额），下面按新的分类重记
     for (const rc of b.redo || []) for (const x of L().E.filter(z => z.meta?.rc === String(rc).toLowerCase())) removeEntry(x.id, true);
@@ -500,12 +501,21 @@ async function applyInboxOnce() {
     }
     // regen：库存更新后，从这天起没锁的格子按家里有的东西重排
     if (b.regen) { generate(mondayOf(b.regen), b.regen); regen = true; }
+    // bal：按 Monzo 对账 {d, a, n}。a 是那天结束时 Monzo 主账户加所有 pot 的总额；
+    // 卡里的钱（到 d 为止）加上储蓄罐 = a，差的部分（没记的进账、对不上的小钱）记成 S.bal.adj
+    if (b.bal && +b.bal.a >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(b.bal.d || "")) {
+      const upTo = L().E.filter(x => x.src !== "cash" && x.date <= b.bal.d).reduce((a, x) => a + flow(x), 0);
+      const pot = S.goals.reduce((a, g) => a + (+g.s || 0), 0);
+      S.bal = { d: b.bal.d, a: round2(+b.bal.a), n: b.bal.n || "", adj: round2(+b.bal.a - pot - (+S.card || 0) - upTo) };
+      bal = S.bal;
+    }
     S.inbox.push(b.id);
   }
   save(); ui.rerender();
   const dr = dropped.length ? `「${dropped.join("、")}」不用付了，删掉了` : "";
-  if (!n && !paid.length) { if (dr) toast(dr, () => restoreSnap(snap)); else if (inv || regen) toast(`家里的库存更新了 ${inv} 样${regen ? "，菜单按库存重排了" : ""}`); else if (cleared) toast("家里的库存清空了"); return; }
-  toast(`Claude 帮你记了 ${n} 笔 £${f2(sum)}${skipped ? `（${skipped} 张已经记过，跳过了）` : ""}${paid.length ? "，" + paid.join("、") + " 标成已付" : ""}${dr ? "；" + dr : ""}`, () => restoreSnap(snap));
+  const bm = bal ? `，卡里的钱按 Monzo 对齐到 £${f2(bal.a)}` : "";
+  if (!n && !paid.length) { if (dr) toast(dr, () => restoreSnap(snap)); else if (bal) toast(bm.slice(1), () => restoreSnap(snap)); else if (inv || regen) toast(`家里的库存更新了 ${inv} 样${regen ? "，菜单按库存重排了" : ""}`); else if (cleared) toast("家里的库存清空了"); return; }
+  toast(`Claude 帮你记了 ${n} 笔 £${f2(sum)}${skipped ? `（${skipped} 张已经记过，跳过了）` : ""}${paid.length ? "，" + paid.join("、") + " 标成已付" : ""}${dr ? "；" + dr : ""}${bm}`, () => restoreSnap(snap));
 }
 
 /* ---------- 储蓄罐：每个月底把没花完的存进去 ---------- */
@@ -766,7 +776,8 @@ function settingsHtml() {
   <div class="cols2">
     <div>
       <h2 class="h2top">开始记账时的余额</h2>
-      <section class="card"><div class="two nomt"><label>卡 £<input id="sCard" type="number" step="0.01" value="${+S.card || 0}"></label><label>现金 £<input id="sCash" type="number" step="0.01" value="${+S.cash || 0}"></label></div></section>
+      <section class="card"><div class="two nomt"><label>卡 £<input id="sCard" type="number" step="0.01" value="${+S.card || 0}"></label><label>现金 £<input id="sCash" type="number" step="0.01" value="${+S.cash || 0}"></label></div>
+        ${S.bal ? `<p class="hint mtop">${+S.bal.d.slice(5, 7)} 月 ${+S.bal.d.slice(8)} 日按 Monzo 对过账（当天一共 £${f2(S.bal.a)}），妈妈打的钱、退款、利息都算进去了。</p>` : ""}</section>
       <h2>每月预算<span>0 表示只记不设预算 · 每月合计 £${f2(monthlyBudget())}</span></h2>
       <section class="card list flush">${cats}</section>
       <button class="go mtop" data-act="saveset">保存</button>
