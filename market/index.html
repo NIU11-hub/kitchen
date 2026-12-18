@@ -378,13 +378,14 @@ function renderPlan(){
  const bj=new Date(Date.now()+8*3600e3),today=bj.toISOString().slice(0,10),hr=bj.getUTCHours();
  const isDone=s=>s<today||(s===today&&hr>=15);
  let tFin=0,tInv=0;const flow=[];const ends=[];
- const rows=FUNDS.map(k=>{const f=P.funds[k];if(!f)return '';const ds=planDays(f,P);ds.forEach(s=>{if(s>P.base)flow.push([s,f.amt])});const done=ds.filter(isDone).length,left=ds.length-done;const inv=f.base+done*f.amt,fin=f.base+ds.length*f.amt;tFin+=fin;tInv+=inv;const end=ds[ds.length-1];if(end)ends.push([end,f.sn,left]);
-  return `<tr class="hold"><td><div class="nm2">${esc(f.sn)}</div><div class="code">${f.freq==='w'?'每周四':'每个交易日'} ${esc(f.amt)} 元${f.lim?' · '+esc(f.lim):''}</div></td><td class="r num">${esc(fx(inv,0))} / ${esc(fx(fin,0))}<div class="bar" role="img" aria-label="完成 ${esc(fx(inv/fin*100,0))}%"><i style="width:${Math.min(100,inv/fin*100).toFixed(1)}%"></i></div></td><td class="r num">${left>0?esc(mdTxt(end)):'已投完'}<div class="code">${left>0?`还剩 ${left} 次`:'记得终止定投'}</div></td><td class="r num">${esc(f.pct)}%</td></tr>`}).join('');
+ const paused=[];const rows=FUNDS.map(k=>{const f=P.funds[k];if(!f)return '';let ds=planDays(f,P);const all=ds.length;if(f.pause)ds=ds.filter(s=>s<f.pause);const held=f.pause?(all-ds.length)*f.amt:0;if(f.pause)paused.push([f,held]);ds.forEach(s=>{if(s>P.base)flow.push([s,f.amt])});const done=ds.filter(isDone).length,left=f.pause?0:ds.length-done;const inv=f.base+done*f.amt,fin=f.base+ds.length*f.amt;tFin+=fin;tInv+=inv;const end=ds[ds.length-1];if(end&&!f.pause)ends.push([end,f.sn,left]);
+  return `<tr class="hold"><td><div class="nm2">${esc(f.sn)}</div><div class="code">${f.freq==='w'?'每周四':'每个交易日'} ${esc(f.amt)} 元${f.lim?' · '+esc(f.lim):''}</div></td><td class="r num">${esc(fx(inv,0))} / ${esc(fx(fin,0))}<div class="bar" role="img" aria-label="完成 ${esc(fx(inv/fin*100,0))}%"><i style="width:${Math.min(100,inv/fin*100).toFixed(1)}%"></i></div></td><td class="r num">${f.pause?'暂停中':left>0?esc(mdTxt(end)):'已投完'}<div class="code">${f.pause?`约 ${esc(fx(held,0))} 元等额度`:left>0?`还剩 ${left} 次`:'记得终止定投'}</div></td><td class="r num">${esc(f.pct)}%</td></tr>`}).join('');
  $('planb').innerHTML=rows;
  $('planas').textContent=P.set?`${P.set}定`:'';
  $('plansum').innerHTML=`计划一共投 <b class="num">${esc(fx(tFin,0))}</b> 元，按扣款计划现在约投了 <b class="num">${esc(fx(tInv,0))}</b> 元（${esc(fx(tInv/tFin*100,0))}%）。四只都投完后，比例是 ${FUNDS.map(k=>P.funds[k]?esc(P.funds[k].pct):'').join(' / ')}。`;
  const li=[];
  if(P.inflow&&!P.inflow.done&&P.cash0!=null){flow.sort((a,b)=>a[0]<b[0]?-1:1);let c=P.cash0,dry=null;for(const [s,a] of flow){c-=a;if(c<0){dry=s;break}}if(dry)li.push(`<li class="warn">四只都从余额宝扣款。${esc(mdTxt(P.base))}余额宝剩下的 ${esc(fx(P.cash0))} 元按计划扣到 ${esc(mdTxt(dry))}前后就不够了，${esc(P.inflow.what)} ${esc(P.inflow.amt)} 元最晚要在那之前转进余额宝。</li>`)}
+ paused.forEach(([f,h])=>li.push(`<li class="warn">${esc(f.sn)}：${esc(mdTxt(f.pause))}起暂停定投（${esc(f.lim||'限购收紧')}）。计划里剩下约 ${esc(fx(h,0))} 元留在余额宝等额度，不挪到别的基金；额度放宽后再接着投。</li>`));
  const byEnd={};ends.forEach(([e,n,l])=>{if(l>0)(byEnd[e]=byEnd[e]||[]).push(n)});
  Object.keys(byEnd).sort().forEach(e=>{const ns=byEnd[e];li.push(`<li>${esc(mdTxt(e))}：${esc(ns.join('、'))}最后一次扣款，之后去支付宝终止${ns.length>1?'这几只':'它'}的定投。</li>`)});
  (P.notes||[]).forEach(t=>li.push(`<li class="code">${esc(t)}</li>`));
