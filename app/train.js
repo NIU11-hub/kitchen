@@ -23,7 +23,7 @@ function weekInfo(d){
   let n = Math.floor(days/7);
   for (const [mon, wk] of Object.entries(EXTRA || {})){
     const x = Math.floor((a-utc(mon))/864e5);
-    if (x >= 0 && x < 7) return { wk, deload:false, extra:true };
+    if (x >= 0 && x < 7){ const v = typeof wk === "object" ? wk : { wk }; return { wk:v.wk, deload:!!v.deload, extra:true, label:v.label || "" }; }
     if (x >= 7) n--;
   }
   const wk = n % 4 + 1;
@@ -220,7 +220,7 @@ function draw(){
   const now = dayNow(), today = dkey(now), wi = weekInfo(now);
   if (viewDay !== today){ viewDay = today; sel = null; openIdx = null; editing = null; showAlt = {}; }
   const id = sid(), P = PLAN[id], L = resolve(P, wi), e = sess(false);
-  const wk = wi.before ? "周一开始第 1 周" : wi.deload ? "第 4 周　减量周" : `${wi.extra ? "正常周" : `第 ${wi.wk} 周`}　${even(wi) ? "双周" : "单周"}`;
+  const wk = wi.before ? "周一开始第 1 周" : wi.label ? wi.label : wi.deload ? "第 4 周　减量周" : `${wi.extra ? "正常周" : `第 ${wi.wk} 周`}　${even(wi) ? "双周" : "单周"}`;
   let h = `<section class="page train">
     <div class="top"><i></i><span>${now.getMonth()+1}.${now.getDate()}　周${WEEK[now.getDay()]}</span><span class="r">${wk}</span></div>
     <div class="ttl">${P.name}</div>
