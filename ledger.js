@@ -7,7 +7,7 @@ import { generate, week, entryFor } from "./menu.js";
 
 export const L = () => store.docs.ledger;
 const save = () => saveDoc("ledger");
-const INBOX_V = 20261218;   // inbox.json 支持的功能版本：加新字段时调大，并在用到的批次里写 minV
+const INBOX_V = 20261219;   // inbox.json 支持的功能版本：加新字段时调大，并在用到的批次里写 minV
 
 /* ---------- 旧数据升级到新分类（只跑一次） ---------- */
 export function migrateLedger() {
@@ -470,7 +470,7 @@ async function applyInboxOnce() {
     for (const o of b.del || []) for (const x of L().E.filter(z => z.date === o.d && (o.any || Math.abs((+z.amount || 0) - (+o.a || 0)) < 0.005) && (z.note || "").includes(o.n))) removeEntry(x.id, true);
     // ones：已经付了的一次性大额 [{d, a, n, spread: {start, months, plan}}]
     for (const o of b.ones || []) {
-      const x = addEntry({ date: o.d, amount: +o.a || 0, cat: "__one", note: o.n, meta: { ib: b.id } });
+      const x = addEntry({ date: o.d, amount: +o.a || 0, cat: "__one", src: o.p === "cash" ? "cash" : "card", note: o.n, meta: { ib: b.id } });
       if (o.spread) { x.spread = { start: o.d.slice(0, 7), ...o.spread }; save(); }
       n++; sum += +o.a || 0;
     }
