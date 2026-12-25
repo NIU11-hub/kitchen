@@ -15,6 +15,10 @@ export const SWITCH = "2026-10-16";  // 从这天起按新计划练（10-16 到 
 // 12-21 这周是冰岛回来的回归周（走之前多练了一周，又停了 10 天）：按第 1 周的动作、九折、少一组；12-28 起才是新周期第 1 周。
 export const EXTRA = { "2026-12-07": 2, "2026-12-21": { wk:1, deload:true, label:"回归周　九折、少一组" } };
 
+// 某一天临时换练法：键是日期，值是 PLAN 里的名字，只影响那一天。练别的里还能换回原来的。
+// 12-25 只能去公寓楼里的小健身房（只有哑铃），下肢 B 换成哑铃版。
+export const DAY = { "2026-12-25": "lowBflat" };
+
 const UP = 2.5, LOW = 5, DB = 2;
 const RAMP = [[0,10],[.5,5],[.7,3],[.85,1]];
 const FEEL = [[.6,6]];   // 试重一组：正式重量的 6 成做 6 个
@@ -23,6 +27,7 @@ const FEEL = [[.6,6]];   // 试重一组：正式重量的 6 成做 6 个
 const legext  = { id:"legext", n:"腿屈伸", w:45, r:12, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["单腿腿屈伸",20,12,2]] };
 const legcurl = { id:"legcurl", n:"坐姿腿弯举", w:45, r:12, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["俯卧腿弯举",40,12,2]] };
 const deadbug = { id:"deadbug", n:"死虫", w:0, r:10, s:2, rest:45, step:0, drop:0, bw:true, max:15, each:true, alt:[["鸟狗",0,10,2]] };
+const bss = { id:"bss", n:"保加利亚分腿蹲", w:14, r:8, s:3, rest:90, step:DB, drop:DB*2, ramp:FEEL, alt:[["哑铃箭步蹲",14,10,3]] };
 
 export const PLAN = {
   upA: {
@@ -90,13 +95,29 @@ export const PLAN = {
     ex: [
       { id:"dead", n:"硬拉", w:120, r:5, s:3, rest:180, step:LOW, drop:5, main:true, ramp:[[.5,5],[.7,3],[.85,1]], from:SWITCH,
         alt:[["六角杠硬拉",125,5,3]] },
-      [ { id:"bss", n:"保加利亚分腿蹲", w:14, r:8, s:3, rest:90, step:DB, drop:DB*2, ramp:FEEL, alt:[["哑铃箭步蹲",14,10,3]] },
+      [ bss,
         { id:"hipthrust", n:"杠铃臀推", w:90, r:10, s:3, rest:120, step:LOW, drop:5, ramp:FEEL, alt:[["器械臀推",80,12,3]] } ],
       [ legcurl, legext ],
       [ { id:"legraise", n:"悬垂举腿", w:0, r:12, s:2, rest:60, step:0, drop:0, bw:true, max:15, alt:[["绳索卷腹",40,15,2]] },
         { id:"cablecrunch", n:"绳索卷腹", w:40, r:15, s:2, rest:60, step:LOW, drop:5, stack:true, alt:[["悬垂举腿",0,12,2]] } ],
       [ deadbug,
         { id:"goblet", n:"高脚杯持握行走", w:24, r:30, s:2, rest:60, step:DB, drop:DB*2, u:"米", rs:5, alt:[["壶铃前抱行走",24,30,2]] } ]
+    ]
+  },
+  // 公寓小健身房版的下肢 B：只有哑铃。哑铃硬拉比杠铃轻很多，所以多写一组（回归周、减量周会自动少一组）
+  lowBflat: {
+    name: "下肢 B　公寓版", mins: 40,
+    warm: ["开合跳加高抬腿　3 分钟",
+      ["最伟大拉伸　5 次每侧", "弓步，手肘往下压，再转身开胸"],
+      ["徒手罗马尼亚硬拉　10 次", "屁股往后推，手贴着腿到膝下"],
+      "臀桥　12 次"],
+    ex: [
+      { id:"dbrdl", n:"哑铃罗马尼亚硬拉", w:28, r:10, s:4, rest:120, step:DB, drop:DB*2, ramp:[[.5,8],[.75,4]],
+        alt:[["单腿硬拉（每侧）",20,8,3]] },
+      bss,
+      { id:"hamwalk", n:"臀桥脚跟走步", w:0, r:8, s:2, rest:60, step:0, drop:0, bw:true, cue:"屁股抬着，脚跟小步走远再走回来", alt:[["单腿提踵（每侧）",14,12,1]] },
+      { id:"lyraise", n:"仰卧举腿", w:0, r:15, s:2, rest:60, step:0, drop:0, bw:true, max:20, alt:[["悬垂举腿",0,12,1]] },
+      deadbug
     ]
   },
   easy:   { name: "低强度有氧", cardio: "低强度有氧　30–40 分钟" },

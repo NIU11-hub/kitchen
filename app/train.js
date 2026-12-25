@@ -1,5 +1,5 @@
 // 训练页：热身、热身组、逐组打勾、改次数重量、换动作、组间计时、上次成绩、自动加重（龙门架和器械直接填实际重量）
-import { PLAN, START, SWITCH, EXTRA, BY_DAY, PICK, OLD_DAY, OLD_PICK } from "./plan.js";
+import { PLAN, START, SWITCH, EXTRA, DAY, BY_DAY, PICK, OLD_DAY, OLD_PICK } from "./plan.js";
 import { docs, saveDoc } from "./db.js";
 
 const pad = n => String(n).padStart(2,"0");
@@ -32,7 +32,8 @@ function weekInfo(d){
 // 新计划开始前还按旧的排；[单周, 双周] 按周数挑一个
 const isNew = d => dkey(d) >= SWITCH;
 const dayMap = d => isNew(d) ? BY_DAY : OLD_DAY;
-const pickList = d => isNew(d) ? PICK : OLD_PICK;
+const sidOf = d => DAY[dkey(d)] || dayMap(d)[d.getDay()];   // 这天临时换了练法就按换的
+const pickList = d => { const L = isNew(d) ? PICK : OLD_PICK, o = DAY[dkey(d)]; return o ? [o, ...L] : L; };
 const even = wi => !wi.before && wi.wk % 2 === 0;
 const resolve = (P, wi) => P.ex?.map(e => Array.isArray(e) ? e[even(wi) ? 1 : 0] : e);
 
@@ -179,7 +180,7 @@ function copyWeek(){
 let root = null, toastFn = () => {}, sel = null, picking = false, openIdx = null, editing = null, showAlt = {}, popKey = null, viewDay = null;
 
 const dayNow = () => new Date();
-function sid(){ const n = dayNow(); return sel || dayMap(n)[n.getDay()]; }
+function sid(){ const n = dayNow(); return sel || sidOf(n); }
 const exs = () => resolve(PLAN[sid()], weekInfo(dayNow()));
 function sess(create){
   const today = dkey(dayNow()), k = `${today}|${sid()}`;
@@ -231,7 +232,7 @@ function draw(){
     h += `<div class="lbl">今天</div><div class="wus"><button class="warmup${e?.cardio ? " done" : ""}" data-act="cardio" data-key="cardio"><span class="one">${P.cardio}</span><span class="tick">${CHECK}</span></button></div>`;
   } else if (!L){
     const tm = new Date(now); tm.setDate(tm.getDate()+1);
-    const tomorrow = PLAN[dayMap(tm)[tm.getDay()]].name;
+    const tomorrow = PLAN[sidOf(tm)].name;
     h += `<p class="soon">今天休息，吃好睡好。明天${tomorrow}。</p>`;
   } else {
     h += `<div class="lbl">热身</div><div class="wus">${P.warm.map((w,i) => { const [t, c] = Array.isArray(w) ? w : [w];
@@ -242,7 +243,7 @@ function draw(){
     L.forEach((ex, i) => {
       const x = xs[i], d = dims(x), done = x.sets.filter(s => s.done).length, fin = done >= d.s;
       const est = !x.swap && !ex.main && !ex.bw && hist(ex.id, today, true).length === 0;
-      const sub = x.swap ? "今天换成了这个，不算进度" : [lastLine(ex, today), plateHint(ex, today, wi)].filter(Boolean).join("　");
+      const sub = x.swap ? "今天换成了这个，不算进度" : [lastLine(ex, today), plateHint(ex, today, wi)].filter(Boolean).join("　") || ex.cue || "";
       h += `<div class="ex${fin ? " fin" : ""}">
         <button class="exh" data-act="open" data-i="${i}">
           <span class="n one">${x.swap ? x.swap.n : ex.n}</span>
