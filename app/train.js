@@ -1,6 +1,6 @@
 // 训练页：热身、热身组、逐组打勾、改次数重量、换动作、组间计时、上次成绩、自动加重（龙门架和器械直接填实际重量）
-import { PLAN, START, SWITCH, EXTRA, DAY, BY_DAY, PICK, OLD_DAY, OLD_PICK } from "./plan.js";
-import { docs, saveDoc } from "./db.js";
+import { PLAN, START, SWITCH, EXTRA, DAY, BY_DAY, PICK, OLD_DAY, OLD_PICK, RETIRED } from "./plan.js";
+import { docs, saveDoc, setDerived } from "./db.js";
 
 const pad = n => String(n).padStart(2,"0");
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -37,11 +37,29 @@ const pickList = d => { const L = isNew(d) ? PICK : OLD_PICK, o = DAY[dkey(d)]; 
 const even = wi => !wi.before && wi.wk % 2 === 0;
 const resolve = (P, wi) => P.ex?.map(e => Array.isArray(e) ? e[even(wi) ? 1 : 0] : e);
 
+/* ---------- Claude 每周写的：下周重量（weeks）和总结（reviews），见 coach.json ---------- */
+const COACH_KEY = "suri:coach";
+let coach = { weeks:{}, reviews:[] };
+try { coach = JSON.parse(localStorage.getItem(COACH_KEY)) || coach; } catch(e) {}
+async function loadCoach(){
+  try {
+    const r = await fetch(new URL("coach.json", import.meta.url).href.split("?")[0] + "?t=" + Date.now(), { cache:"no-store" });
+    const j = await r.json(), t = JSON.stringify(j);
+    if (t === JSON.stringify(coach)) return;
+    coach = j; try { localStorage.setItem(COACH_KEY, t); } catch(e) {}
+    if (onPage && !typing()) draw();
+  } catch(e) {}
+}
+const mondayOf = d => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - (m.getDay()+6)%7); return m; };
+const typing = () => { const a = document.activeElement; return !!(a && a.matches?.("input") && root?.contains(a)); };
+
 /* ---------- 历史和目标 ---------- */
 function perf(x){
   const done = x.sets.filter(s => s.done);
-  const w = done.length ? Math.min(...done.map(s => s.w)) : x.t.w;
-  return { w, done:done.length, reps:done.map(s => s.r), full: done.length >= x.t.s && done.every(s => s.r >= x.t.r) };
+  // 这次算哪个重量：至少一半的组做到的最高重量（第一组轻一点、后面加上去的，不按最轻那组算）
+  let w = x.t.w;
+  if (done.length){ const ws = done.map(s => s.w).sort((a,b) => b-a); w = ws[Math.ceil(ws.length/2)-1]; }
+  return { w, done:done.length, reps:done.map(s => s.r), full: done.length >= x.t.s && done.every(s => s.w >= w && s.r >= x.t.r), miss: done.length < x.t.s || done.some(s => s.r < x.t.r) };
 }
 function hist(exId, today, withDeload, from){
   return Object.values(docs.train.log)
@@ -56,19 +74,22 @@ function target(ex, today, wi){
   if (h.length){
     // 连续两次同重量（自重看次数）都做满才加；连续两次同重量都没做满退一档
     const a = perf(h[0].x), b = h[1] ? perf(h[1].x) : null;
-    r = h[0].x.t.r;
+    if (ex.bw) r = h[0].x.t.r;
     const twice = b && b.full && (ex.bw ? h[1].x.t.r === r : b.w === a.w);
     if (ex.bw){ w = 0; if (a.full && twice) r = Math.min(r + (ex.inc || 1), ex.max || 12); }
     else if (ex.stack){ w = a.w; }   // 片重不规则：接着上次实际填的，加减看 plateHint 的提示
     else if (a.full){ w = twice ? a.w + ex.step : a.w; }
     else {
       w = a.w;
-      if (b && !b.full && b.w === a.w) w = Math.max(ex.step, a.w - ex.drop);
+      if (a.miss && b && b.miss && b.w === a.w) w = Math.max(ex.step, a.w - ex.drop);
     }
   }
   if (!ex.bw && !ex.stack) w = round(w, ex.step);
   if (wi.deload){ if (!ex.bw) w = round(w*0.9, ex.stack ? 0.5 : ex.step); s = s - 1; }
-  return { w, r, s, est, deload:wi.deload };
+  // 这周 Claude 定好了具体重量的，按定的来
+  const c = coach.weeks?.[dkey(mondayOf(dayNow()))]?.[ex.id];
+  if (c){ w = c.w ?? w; r = c.r ?? r; s = c.s ?? s; }
+  return { w, r, s, est: est && !(c && !c.est), deload:wi.deload };
 }
 function lastLine(ex, today){
   const h = hist(ex.id, today, true, ex.from);
@@ -84,7 +105,7 @@ function plateHint(ex, today, wi){
   if (h.length < 2) return "";
   const a = perf(h[0].x), b = perf(h[1].x);
   if (a.w !== b.w) return "";
-  return a.full && b.full ? "该加一片了" : !a.full && !b.full ? "连着两次没做满，退一片" : "";
+  return a.full && b.full ? "该加一片了" : a.miss && b.miss ? "连着两次没做满，退一片" : "";
 }
 const virt = t => ({ t:{ w:t.w, r:t.r, s:t.s, deload:t.deload }, sets:Array.from({length:t.s}, () => ({ w:t.w, r:t.r, done:false })), wd:{} });
 
@@ -139,17 +160,20 @@ function stopTimer(){ cancelAnimationFrame(tRaf); tRunning = false; if (timerEl)
 function exMeta(){
   const m = {};
   for (const P of Object.values(PLAN)) for (const e of (P.ex || [])) for (const x of [].concat(e)) if (!m[x.id]) m[x.id] = x;
+  for (const [id, n] of Object.entries(RETIRED)) if (!m[id]) m[id] = { id, n };
   return m;
 }
-function weekText(){
-  const now = dayNow(), to = dkey(now), f = new Date(now); f.setDate(f.getDate() - 6);
+const LVL = ["轻松", "正好", "很累"];
+const feelText = f => !f ? "" : [f.rir != null ? `主项最后一组还能再做 ${f.rir >= 3 ? "3 个以上" : f.rir + " 个"}` : "", f.lvl != null ? `整体${LVL[f.lvl]}` : "", f.note || ""].filter(Boolean).join("；");
+export function weekText(days = 7){
+  const now = dayNow(), to = dkey(now), f = new Date(now); f.setDate(f.getDate() - days + 1);
   const from = dkey(f), M = exMeta(), wfmt = w => w === 0 ? "自重" : num(w);
   const out = [`素日训练记录　${from} 到 ${to}`];
   const es = Object.values(docs.train.log).filter(e => e.date >= from && e.date <= to).sort((a,b) => a.date < b.date ? -1 : 1);
   for (const e of es){
     const [y,m,d] = e.date.split("-").map(Number), dt = new Date(y, m-1, d), P = PLAN[e.sid] || { name:e.sid };
-    const wi = weekInfo(dt), head = `${m}.${d} 周${WEEK[dt.getDay()]}　${P.name}${wi.before ? "" : wi.extra ? "（正常周）" : `（第 ${wi.wk} 周）`}`;
-    if (P.cardio){ if (e.cardio) out.push("", `${head}：做了`); continue; }
+    const wi = weekInfo(dt), head = `${m}.${d} 周${WEEK[dt.getDay()]}　${P.name}${wi.before ? "" : wi.extra ? `（${(wi.label || "正常周").split("　")[0]}）` : `（第 ${wi.wk} 周${wi.deload ? "，减量" : ""}）`}`;
+    if (P.cardio){ if (e.cardio) out.push("", `${head}：做了`, ...(e.feel?.note ? [`感受：${e.feel.note}`] : [])); continue; }
     const order = (P.ex || []).flatMap(x => [].concat(x).map(z => z.id));
     const ids = Object.keys(e.ex || {}).sort((a,b) => order.indexOf(a) - order.indexOf(b));
     const rows = [];
@@ -159,9 +183,11 @@ function weekText(){
       const meta = M[id] || { n:id }, t = x.swap || x.t, nm = x.swap ? `${x.swap.n}（换的）` : meta.n;
       rows.push(`${nm}：${done.map(s => `${wfmt(s.w)}×${s.r}`).join("、")}　目标 ${fmtW(t.w)} × ${rep(meta, t.r)} × ${t.s}${x.t.deload ? "，减量" : ""}`);
     }
-    if (rows.length) out.push("", head, ...rows);
+    if (rows.length) out.push("", head, ...rows, ...(feelText(e.feel) ? [`感受：${feelText(e.feel)}`] : []));
   }
-  if (out.length === 1) out.push("", "这 7 天还没有记录");
+  const ws = Object.entries(docs.body?.weights || {}).filter(([d]) => d >= from && d <= to).sort();
+  if (ws.length) out.push("", "体重：" + ws.map(([d, v]) => `${+d.slice(5,7)}.${+d.slice(8)} ${num(v)}`).join("、"));
+  if (out.length === 1) out.push("", `这 ${days} 天还没有记录`);
   return out.join("\n");
 }
 function copyWeek(){
@@ -176,7 +202,36 @@ function copyWeek(){
   try { navigator.clipboard.writeText(txt).then(ok, fallback); } catch(e) { fallback(); }
 }
 
+/* ---------- 每周总结 ---------- */
+const MAIN4 = [["bench","卧推"],["squat","深蹲"],["ohpdb","推肩"],["dead","硬拉"]];
+const LIFT = ["upA","lowA","upB","lowB","lowBflat"];
+const nDone = x => x ? x.sets.filter(s => s.done).length : 0;
+function weekStat(mon){
+  const a = dkey(mon), z = new Date(mon); z.setDate(z.getDate()+6); const b = dkey(z), M = exMeta();
+  const es = Object.values(docs.train.log).filter(e => e.date >= a && e.date <= b);
+  const lifts = es.filter(e => LIFT.includes(e.sid) && Object.values(e.ex || {}).some(x => nDone(x)));
+  const FN = new Set(["deadbug","abwheel","copen","slrdl","pallof","chop","birddog","sidepl","farmer","suitcase","goblet"]);
+  const main = {};
+  for (const [id] of MAIN4){ const e = lifts.find(e => nDone(e.ex?.[id])); if (e){ const x = e.ex[id], p = perf(x), at = x.sets.filter(s => s.done && s.w >= p.w); main[id] = { w:p.w, r:Math.min(...at.map(s => s.r)), full:p.full, de:!!x.t.deload }; } }
+  void M;
+  return { a, b, n:lifts.length, fn:lifts.filter(e => Object.keys(e.ex).some(id => FN.has(id) && nDone(e.ex[id]))).length, cardio:es.filter(e => e.cardio).length, main };
+}
+const md = k => `${+k.slice(5,7)}.${+k.slice(8)}`;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+function reviewHtml(){
+  const now = dayNow(), mon = mondayOf(now), cur = weekStat(mon), R = coach.reviews || [];
+  let h = `<div class="lbl">这周到现在</div><p class="wk-now">力量课 ${cur.n} / 4　功能性 ${cur.fn} / 4　有氧 ${cur.cardio}</p>`;
+  const one = r => `<div class="rv-h">${esc(r.title)}</div><ul class="rv">${(r.points || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>${(r.next || []).length ? `<div class="sub">${esc(r.nextTitle || "接下来这么调")}</div><ul class="rv">${r.next.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}`;
+  if (R[0]) h += `<div class="lbl">${esc(R[0].span)}</div>${one(R[0])}`;
+  const rows = [];
+  for (let i = 0; i < 10; i++){ const m = new Date(mon); m.setDate(m.getDate() - 7*i); const s = i ? weekStat(m) : cur; if (Object.keys(s.main).length) rows.push(s); }
+  if (rows.length) h += `<div class="lbl">主项</div><table class="mt"><thead><tr><th>那周</th>${MAIN4.map(x => `<th>${x[1]}</th>`).join("")}</tr></thead><tbody>${rows.map(s => `<tr><td>${md(s.a)}</td>${MAIN4.map(([id]) => { const v = s.main[id]; return `<td${v?.de ? ' class="de"' : ""}>${v ? `${num(v.w)}×${v.r}` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table><p class="hint one">浅色的是减量或回归周</p>`;
+  if (R.length > 1) h += `<div class="lbl">以前的</div>` + R.slice(1).map((r, i) => `<div class="old"><button class="exh" data-act="oldrv" data-i="${i+1}"><span class="n one">${esc(r.title)}</span><span class="s">${esc(r.span)}</span></button>${oldRv === i+1 ? one(r) : ""}</div>`).join("");
+  return h;
+}
+
 /* ---------- 页面 ---------- */
+let seg = "today", oldRv = null;
 let root = null, toastFn = () => {}, sel = null, picking = false, openIdx = null, editing = null, showAlt = {}, popKey = null, viewDay = null;
 
 const dayNow = () => new Date();
@@ -222,14 +277,20 @@ function draw(){
   if (viewDay !== today){ viewDay = today; sel = null; openIdx = null; editing = null; showAlt = {}; }
   const id = sid(), P = PLAN[id], L = resolve(P, wi), e = sess(false);
   const wk = wi.before ? "周一开始第 1 周" : wi.label ? wi.label : wi.deload ? "第 4 周　减量周" : `${wi.extra ? "正常周" : `第 ${wi.wk} 周`}　${even(wi) ? "双周" : "单周"}`;
-  let h = `<section class="page train">
+  const head = `<section class="page train">
     <div class="top"><i></i><span>${now.getMonth()+1}.${now.getDate()}　周${WEEK[now.getDay()]}</span><span class="r">${wk}</span></div>
+    <div class="seg" role="tablist"><button role="tab" data-act="seg" data-v="today" aria-selected="${seg === "today"}">今天</button><button role="tab" data-act="seg" data-v="week" aria-selected="${seg === "week"}">每周总结</button></div>`;
+  if (seg === "week"){
+    root.innerHTML = head + reviewHtml() + `<button class="link copy" data-act="copy">复制最近 7 天记录 ›</button></section>`;
+    return;
+  }
+  let h = head + `
     <div class="ttl">${P.name}</div>
     <div class="metarow"><span class="meta">${L ? `约 ${P.mins} 分钟　${L.length} 个动作` : id === "rest" ? "今天不练" : "做完打个勾"}</span><button class="link" data-act="pick">${picking ? "收起" : "练别的 ›"}</button></div>`;
   if (picking) h += `<div class="chips">${pickList(now).map(k => `<button data-act="sel" data-sid="${k}"${k === id ? ' aria-pressed="true"' : ""}>${PLAN[k].name}</button>`).join("")}</div>`;
 
   if (P.cardio){
-    h += `<div class="lbl">今天</div><div class="wus"><button class="warmup${e?.cardio ? " done" : ""}" data-act="cardio" data-key="cardio"><span class="one">${P.cardio}</span><span class="tick">${CHECK}</span></button></div>`;
+    h += `<div class="lbl">今天</div><div class="wus"><button class="warmup${e?.cardio ? " done" : ""}" data-act="cardio" data-key="cardio"><span class="one">${Array.isArray(P.cardio) ? P.cardio[even(wi) ? 1 : 0] : P.cardio}</span><span class="tick">${CHECK}</span></button></div>`;
   } else if (!L){
     const tm = new Date(now); tm.setDate(tm.getDate()+1);
     const tomorrow = PLAN[sidOf(tm)].name;
@@ -237,18 +298,22 @@ function draw(){
   } else {
     h += `<div class="lbl">热身</div><div class="wus">${P.warm.map((w,i) => { const [t, c] = Array.isArray(w) ? w : [w];
       return `<button class="warmup${e?.wu?.[i] ? " done" : ""}" data-act="wu" data-i="${i}" data-key="wu${i}"><span class="wt"><span class="one">${t}</span>${c ? `<span class="cue one">${c}</span>` : ""}</span><span class="tick">${CHECK}</span></button>`; }).join("")}</div>`;
-    h += `<div class="lbl">动作</div>`;
     const xs = L.map(ex => getX(ex, false));
     if (openIdx === null){ openIdx = xs.findIndex(x => x.sets.filter(s => s.done).length < dims(x).s); }
-    L.forEach((ex, i) => {
+    const order = [...L.keys()].filter(i => L[i].act).concat([...L.keys()].filter(i => !L[i].act));
+    let mainLbl = false;
+    order.forEach(i => {
+      const ex = L[i];
+      if (!ex.act && !mainLbl){ mainLbl = true; h += `<div class="lbl">动作</div>`; }
       const x = xs[i], d = dims(x), done = x.sets.filter(s => s.done).length, fin = done >= d.s;
       const est = !x.swap && !ex.main && !ex.bw && hist(ex.id, today, true).length === 0;
       const sub = x.swap ? "今天换成了这个，不算进度" : [lastLine(ex, today), plateHint(ex, today, wi)].filter(Boolean).join("　") || ex.cue || "";
+      const pair = !x.swap && ex.ss && L[i+1]?.ss === ex.ss ? "和下一个轮着做" : "";
       h += `<div class="ex${fin ? " fin" : ""}">
         <button class="exh" data-act="open" data-i="${i}">
           <span class="n one">${x.swap ? x.swap.n : ex.n}</span>
           <span class="s">${fmtW(d.w)} × ${rep(ex, d.r)} × ${d.s}${est ? '<em class="est">估</em>' : ""}</span>
-        </button>${sub ? `<div class="last one">${sub}</div>` : ""}`;
+        </button>${sub || pair ? `<div class="last one">${[pair, sub].filter(Boolean).join("　")}</div>` : ""}`;
       if (openIdx === i){
         h += `<div class="exb">`;
         {
@@ -276,6 +341,13 @@ function draw(){
       h += `</div>`;
     });
     const all = xs.every(x => x.sets.filter(s => s.done).length >= dims(x).s);
+    if (xs.some(x => nDone(x))){
+      const f = e?.feel || {}, mi = L.findIndex(x => x.main || x.id === "ohpdb"), mn = mi >= 0 ? L[mi].n.replace("坐姿哑铃", "") : "主项";
+      h += `<div class="lbl">练得怎么样</div><div class="feel">
+        <div class="fr"><span>${mn}最后一组还能再做</span><div class="chips">${[0,1,2,3].map(k => `<button data-act="rir" data-i="${k}"${f.rir === k ? ' aria-pressed="true"' : ""}>${k === 3 ? "3+" : k}</button>`).join("")}</div></div>
+        <div class="fr"><span>整体</span><div class="chips">${LVL.map((t,k) => `<button data-act="lvl" data-i="${k}"${f.lvl === k ? ' aria-pressed="true"' : ""}>${t}</button>`).join("")}</div></div>
+        <input class="note" type="text" maxlength="200" autocomplete="off" placeholder="哪里不舒服、哪个没感觉，写一句" value="${esc(f.note || "")}" aria-label="训练感受"></div>`;
+    }
     if (all) h += `<p class="soon">今天练完了。蛋白粉兑牛奶，别忘了。</p>`;
   }
   h += `<button class="link copy" data-act="copy">复制最近 7 天记录 ›</button>`;
@@ -290,6 +362,9 @@ function onClick(ev){
   const L = exs(), ex = L?.[i];
   let save = false;
   switch (act){
+    case "seg": seg = b.dataset.v; draw(); root.scrollTop = 0; return;
+    case "oldrv": oldRv = oldRv === i ? null : i; break;
+    case "rir": case "lvl": { const e = sess(true); e.feel ||= {}; e.feel[act] = e.feel[act] === i ? null : i; save = true; break; }
     case "pick": picking = !picking; break;
     case "sel": sel = b.dataset.sid; picking = false; openIdx = null; editing = null; showAlt = {}; break;
     case "cardio": { const e = sess(true); e.cardio = !e.cardio; save = true; popKey = "cardio"; break; }
@@ -301,7 +376,13 @@ function onClick(ev){
       editing = null; primeAudio(); wake();
       if (s.done){
         const d = dims(x), left = x.sets.findIndex(z => !z.done), name = x.swap ? x.swap.n : ex.n;
-        if (left >= 0) startTimer(ex.rest, `${name}　第 ${left+1} 组`);
+        // 轮着做的一对：A 做完一组直接去 B，B 做完再休息
+        const undone = k => { const z = getX(L[k], false); return z.sets.findIndex(q => !q.done); };
+        const isA = ex.ss && !x.swap && L[i+1]?.ss === ex.ss, isB = ex.ss && !x.swap && L[i-1]?.ss === ex.ss;
+        const jump = k => setTimeout(() => { openIdx = k; draw(); }, 450);
+        if (isA && undone(i+1) >= 0 && nDone(getX(L[i+1], false)) < nDone(x)){ stopTimer(); jump(i+1); }
+        else if (isB && undone(i-1) >= 0){ startTimer(ex.rest, `${L[i-1].n}　第 ${undone(i-1)+1} 组`); jump(i-1); }
+        else if (left >= 0) startTimer(ex.rest, `${name}　第 ${left+1} 组`);
         else {
           const xs = L.map(e2 => getX(e2, false));
           const nx = xs.findIndex((z, k) => k > i && z.sets.filter(q => q.done).length < dims(z).s);
@@ -339,7 +420,9 @@ function onClick(ev){
 
 // 填重量：这一组和后面还没做的组一起改。不整页重画，只改那几行的字，免得输入框失焦时吞掉紧接着的那一下点击
 function onChange(ev){
-  const el = ev.target; if (!el.matches?.("input.win")) return;
+  const el = ev.target;
+  if (el.matches?.("input.note")){ const e = sess(true); e.feel ||= {}; e.feel.note = el.value.trim().slice(0, 200); saveDoc("train", 400); return; }
+  if (!el.matches?.("input.win")) return;
   const i = +el.dataset.i, j = +el.dataset.j, ex = exs()?.[i]; if (!ex) return;
   const x = getX(ex, true), v = parseFloat(String(el.value).replace(",", "."));
   if (!isFinite(v) || v < 0 || v > 500){ el.value = num(x.sets[j].w); return; }
@@ -358,7 +441,7 @@ export function renderTrain(view, opts = {}){
   onPage = true; if (opts.toast) toastFn = opts.toast;
   root = view; root.onclick = onClick; root.onchange = onChange;
   if (!root.__winFocus){ root.__winFocus = true; root.addEventListener("focusin", onFocus); }
-  draw();
+  draw(); loadCoach();
   if (timerEl) timerEl.hidden = !(tRunning || timerEl.classList.contains("end"));
 }
 export function leaveTrain(){
@@ -367,4 +450,8 @@ export function leaveTrain(){
   if (timerEl) timerEl.hidden = true;
   if (wl){ try { wl.release(); } catch(e) {} wl = null; }
 }
-export function redrawTrain(){ if (onPage) draw(); }
+export function redrawTrain(){ if (onPage && !typing()) draw(); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadCoach(); });
+loadCoach();
+// 每次训练记录同步上去时，顺带存一份最近 35 天的文字版（docs 表 train_report），每周总结读这个
+setDerived("train", "train_report", () => ({ text: weekText(35), at: new Date().toISOString() }));

@@ -232,3 +232,23 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 #toast .t{font-size:13px;line-height:1.4;margin:0;letter-spacing:normal;min-height:0}
+/* 训练感受、每周总结 */
+.train .seg{margin-top:16px}
+.feel{border-top:1px solid var(--ln)}
+.feel .fr{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;border-bottom:1px solid var(--ln);font-size:14px}
+.feel .fr>span{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.feel .chips{margin:0;flex-wrap:nowrap;flex:none}
+.feel .note{width:100%;border:0;border-bottom:1px solid var(--ln);background:transparent;font-family:var(--serif);font-size:16px;color:var(--fg);padding:13px 0;border-radius:0}
+.feel .note::placeholder{color:var(--mu);font-size:14px}
+.feel .note:focus{outline:none;border-bottom-color:var(--fg)}
+.wk-now{margin:0;padding:12px 0;border-top:1px solid var(--ln);font-size:14px;white-space:nowrap}
+.rv-h{font-size:18px;line-height:1.6;padding:12px 0 4px;border-top:1px solid var(--ln)}
+.rv{margin:4px 0 10px;padding:0;list-style:none;font-size:14px;line-height:1.75}
+.rv li{padding:5px 0 5px 14px;position:relative}
+.rv li::before{content:"";position:absolute;left:0;top:15px;width:5px;height:5px;background:var(--edge)}
+.mt{width:100%;border-collapse:collapse;font-family:var(--ui);font-size:12.5px;font-variant-numeric:tabular-nums;border-top:1px solid var(--ln)}
+.mt th{font-weight:400;color:var(--mu);text-align:right;padding:9px 0;font-size:11px;letter-spacing:.1em}
+.mt td{text-align:right;padding:9px 0;border-top:1px solid var(--ln);white-space:nowrap}
+.mt th:first-child,.mt td:first-child{text-align:left;color:var(--mu)}
+.mt .de{color:var(--mu);opacity:.7}
+.old{border-bottom:1px solid var(--ln);padding-bottom:10px}

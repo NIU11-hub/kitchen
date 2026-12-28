@@ -12,6 +12,8 @@ for (const id of IDS) docs[id] = Object.assign(structuredClone(DEFAULTS[id]), lo
 
 let sb = null, onError = () => {}, onLoad = () => {};
 const dirty = {}, timers = {};
+const derived = {};
+export function setDerived(id, to, fn){ derived[id] = { to, fn }; }
 export function setHandlers(h){ onError = h.error || onError; onLoad = h.load || onLoad; }
 
 export async function initDB(){
@@ -34,7 +36,10 @@ export async function initDB(){
 async function push(id){
   if (!sb) return;
   const { error } = await sb.from("docs").upsert({ id, data:docs[id], updated_at:new Date().toISOString() });
-  if (error) onError(); else dirty[id] = false;
+  if (error) { onError(); return; }
+  dirty[id] = false;
+  const d = derived[id];
+  if (d) try { await sb.from("docs").upsert({ id:d.to, data:d.fn(), updated_at:new Date().toISOString() }); } catch(e) {}
 }
 
 export function saveDoc(id, delay = 0){

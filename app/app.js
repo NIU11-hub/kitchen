@@ -1,6 +1,6 @@
 // 素日：手机上的个人 App。现在做好的是首页和底栏，训练 / 吃饭 / 记账三页接着做。
 import { docs, saveDoc, initDB, setHandlers } from "./db.js";
-import { renderTrain, leaveTrain, redrawTrain } from "./train.js";
+import { renderTrain, leaveTrain, redrawTrain, weekText } from "./train.js";
 import { renderFood, leaveFood, redrawFood } from "./food.js";
 import { renderMoney, leaveMoney, redrawMoney } from "./money.js";
 import { initStore, onChange } from "../store.js";
@@ -335,7 +335,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* 有新版本就自动换：GitHub Pages 会把网页缓存 10 分钟，这里绕过去 */
-const VERSION = "20261225a";
+const VERSION = "20261228a";
 async function checkUpdate(){
   try {
     const r = await fetch(new URL("version.json", import.meta.url).href.split("?")[0] + "?t=" + Date.now(), { cache:"no-store" });
@@ -351,9 +351,13 @@ async function checkUpdate(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 checkUpdate();
 
+// 网址后面加 ?report：只显示最近 35 天的训练文字版，给 Claude 每周总结时读
+const REPORT = new URLSearchParams(location.search).has("report");
+function showReport(){ const p = document.createElement("pre"); p.id = "report"; p.style.cssText = "margin:0;padding:20px;white-space:pre-wrap;height:100%;overflow:auto"; p.textContent = weekText(35); document.body.replaceChildren(p); }
+
 go("home");
-refreshWeather(true);
-setHandlers({ error: () => toast("没存到云端，先存在手机里了"), load: () => { if (tab === "home") paintWeight(); else if (tab === "train") redrawTrain(); } });
+if (!REPORT) refreshWeather(true);
+setHandlers({ error: () => toast("没存到云端，先存在手机里了"), load: () => { if (REPORT) return showReport(); if (tab === "home") paintWeight(); else if (tab === "train") redrawTrain(); } });
 initDB();
 // 厨房账本的数据（菜单、食谱、采购、记账），吃饭和记账两页用
 const redrawKitchen = () => { redrawFood(); redrawMoney(); };
