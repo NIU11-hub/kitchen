@@ -252,3 +252,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 .mt th:first-child,.mt td:first-child{text-align:left;color:var(--mu)}
 .mt .de{color:var(--mu);opacity:.7}
 .old{border-bottom:1px solid var(--ln);padding-bottom:10px}
+/* 每个动作的感受 */
+.mf{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding-bottom:8px;font-family:var(--ui);font-size:12px;color:var(--mu)}
+.mf>span{white-space:nowrap}
+.mf .chips{margin:0;flex-wrap:nowrap;flex:none}
+.mf .chips button{min-width:38px;padding:7px 12px}
+.mfd{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:40px;padding-bottom:8px;text-align:left;font-family:var(--ui);font-size:12px;color:var(--mu)}
+.mfd .one{color:var(--fg);min-width:0}
+.mfd span:last-child{flex:none}
+.mnote{width:100%;border:0;border-bottom:1px solid var(--edge);background:transparent;font-family:var(--serif);font-size:16px;color:var(--fg);padding:8px 0;margin-bottom:12px;border-radius:0}
+.mnote::placeholder{color:var(--mu);font-size:14px}
+.mnote:focus{outline:none;border-bottom-color:var(--fg)}

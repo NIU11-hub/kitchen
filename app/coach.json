@@ -7,7 +7,7 @@
    "dead": {"w": 115}, "bss": {"w": 18}, "legcurl": {"w": 59}, "legraise": {"r": 14}
   },
   "2027-01-04": {
-   "bench": {"w": 97.5}, "pulldown": {"w": 68}, "suitcase": {"w": 28}, "latraise": {"w": 12}, "cablelat": {"w": 6.8},
+   "bench": {"w": 95}, "pulldown": {"w": 68}, "suitcase": {"w": 28}, "latraise": {"w": 12}, "cablelat": {"w": 6.8},
    "slrdl": {"w": 12}, "squat": {"w": 117.5},
    "chop": {"w": 7.5, "est": true}, "ohpdb": {"w": 32}, "macrow": {"w": 65}, "incmac": {"w": 95}, "cablecurl": {"w": 22.5},
    "dead": {"w": 120}, "psquat": {"w": 90, "est": true}, "cablecrunch": {"w": 40}

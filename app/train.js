@@ -164,6 +164,10 @@ function exMeta(){
   return m;
 }
 const LVL = ["轻松", "正好", "很累"];
+// 单个动作的感受：按次数的记「最后一组还能再做几个」，稳定动作和计时计米的记 轻松 / 正好 / 吃力
+const EASE = ["轻松", "正好", "吃力"];
+const byRep = ex => !ex.act && !ex.u;
+const moveText = f => !f ? "" : [f.rir != null ? `还能再做 ${f.rir >= 3 ? "3 个以上" : f.rir + " 个"}` : "", f.ease != null ? EASE[f.ease] : "", f.note || ""].filter(Boolean).join("，");
 const feelText = f => !f ? "" : [f.rir != null ? `主项最后一组还能再做 ${f.rir >= 3 ? "3 个以上" : f.rir + " 个"}` : "", f.lvl != null ? `整体${LVL[f.lvl]}` : "", f.note || ""].filter(Boolean).join("；");
 export function weekText(days = 7){
   const now = dayNow(), to = dkey(now), f = new Date(now); f.setDate(f.getDate() - days + 1);
@@ -181,7 +185,7 @@ export function weekText(days = 7){
       const x = e.ex[id], done = x.sets.filter(s => s.done);
       if (!done.length) continue;
       const meta = M[id] || { n:id }, t = x.swap || x.t, nm = x.swap ? `${x.swap.n}（换的）` : meta.n;
-      rows.push(`${nm}：${done.map(s => `${wfmt(s.w)}×${s.r}`).join("、")}　目标 ${fmtW(t.w)} × ${rep(meta, t.r)} × ${t.s}${x.t.deload ? "，减量" : ""}`);
+      rows.push(`${nm}：${done.map(s => `${wfmt(s.w)}×${s.r}`).join("、")}　目标 ${fmtW(t.w)} × ${rep(meta, t.r)} × ${t.s}${x.t.deload ? "，减量" : ""}${moveText(x.feel) ? `　感受：${moveText(x.feel)}` : ""}`);
     }
     if (rows.length) out.push("", head, ...rows, ...(feelText(e.feel) ? [`感受：${feelText(e.feel)}`] : []));
   }
@@ -230,6 +234,17 @@ function reviewHtml(){
   return h;
 }
 
+/* ---------- 每个动作练得怎么样 ---------- */
+let mfOpen = null;   // 正在改哪个动作的感受
+const isMain = ex => ex.main || ex.id === "ohpdb";
+function moveFeel(ex, x, i, e){
+  const f = x.feel || (isMain(ex) && e?.feel?.rir != null ? { rir:e.feel.rir } : {});
+  const key = byRep(ex) ? "rir" : "ease", set = f[key] != null;
+  if (set && mfOpen !== i) return `<button class="mfd" data-act="mfo" data-i="${i}"><span class="one">${esc(moveText(f))}</span><span>${f.note ? "改" : "写一句"}</span></button>`;
+  const opts = byRep(ex) ? ["0","1","2","3+"] : EASE;
+  return `<div class="mf"><span>${byRep(ex) ? "最后一组还能再做" : "练着怎么样"}</span><div class="chips">${opts.map((t,k) => `<button data-act="mf" data-i="${i}" data-k="${k}"${f[key] === k ? ' aria-pressed="true"' : ""}>${t}</button>`).join("")}</div></div>${mfOpen === i ? `<input class="mnote" type="text" maxlength="120" autocomplete="off" data-i="${i}" placeholder="没感觉、哪里不舒服，写一句" value="${esc(f.note || "")}" aria-label="${ex.n}的感受">` : ""}`;
+}
+
 /* ---------- 页面 ---------- */
 let seg = "today", oldRv = null;
 let root = null, toastFn = () => {}, sel = null, picking = false, openIdx = null, editing = null, showAlt = {}, popKey = null, viewDay = null;
@@ -274,7 +289,7 @@ function rampOf(ex, x){
 
 function draw(){
   const now = dayNow(), today = dkey(now), wi = weekInfo(now);
-  if (viewDay !== today){ viewDay = today; sel = null; openIdx = null; editing = null; showAlt = {}; }
+  if (viewDay !== today){ viewDay = today; sel = null; openIdx = null; editing = null; showAlt = {}; mfOpen = null; }
   const id = sid(), P = PLAN[id], L = resolve(P, wi), e = sess(false);
   const wk = wi.before ? "周一开始第 1 周" : wi.label ? wi.label : wi.deload ? "第 4 周　减量周" : `${wi.extra ? "正常周" : `第 ${wi.wk} 周`}　${even(wi) ? "双周" : "单周"}`;
   const head = `<section class="page train">
@@ -338,15 +353,16 @@ function draw(){
         } else h += `<button class="link swapbtn" data-act="showalt" data-i="${i}">换动作 ›</button>`;
         h += `</div>`;
       }
+      // 做完了，或者没做完就去练别的了，都可以点
+      if (done && (fin || openIdx !== i)) h += moveFeel(ex, x, i, e);
       h += `</div>`;
     });
     const all = xs.every(x => x.sets.filter(s => s.done).length >= dims(x).s);
     if (xs.some(x => nDone(x))){
-      const f = e?.feel || {}, mi = L.findIndex(x => x.main || x.id === "ohpdb"), mn = mi >= 0 ? L[mi].n.replace("坐姿哑铃", "") : "主项";
-      h += `<div class="lbl">练得怎么样</div><div class="feel">
-        <div class="fr"><span>${mn}最后一组还能再做</span><div class="chips">${[0,1,2,3].map(k => `<button data-act="rir" data-i="${k}"${f.rir === k ? ' aria-pressed="true"' : ""}>${k === 3 ? "3+" : k}</button>`).join("")}</div></div>
-        <div class="fr"><span>整体</span><div class="chips">${LVL.map((t,k) => `<button data-act="lvl" data-i="${k}"${f.lvl === k ? ' aria-pressed="true"' : ""}>${t}</button>`).join("")}</div></div>
-        <input class="note" type="text" maxlength="200" autocomplete="off" placeholder="哪里不舒服、哪个没感觉，写一句" value="${esc(f.note || "")}" aria-label="训练感受"></div>`;
+      const f = e?.feel || {};
+      h += `<div class="lbl">今天整体</div><div class="feel">
+        <div class="fr"><span>练完感觉</span><div class="chips">${LVL.map((t,k) => `<button data-act="lvl" data-i="${k}"${f.lvl === k ? ' aria-pressed="true"' : ""}>${t}</button>`).join("")}</div></div>
+        <input class="note" type="text" maxlength="200" autocomplete="off" placeholder="睡得怎样、累不累，想写就写一句" value="${esc(f.note || "")}" aria-label="训练感受"></div>`;
     }
     if (all) h += `<p class="soon">今天练完了。蛋白粉兑牛奶，别忘了。</p>`;
   }
@@ -364,9 +380,15 @@ function onClick(ev){
   switch (act){
     case "seg": seg = b.dataset.v; draw(); root.scrollTop = 0; return;
     case "oldrv": oldRv = oldRv === i ? null : i; break;
-    case "rir": case "lvl": { const e = sess(true); e.feel ||= {}; e.feel[act] = e.feel[act] === i ? null : i; save = true; break; }
+    case "mfo": mfOpen = i; draw(); root.querySelector("input.mnote")?.focus(); return;
+    case "mf": {
+      const x = getX(ex, true), e = sess(true), key = byRep(ex) ? "rir" : "ease", k = +b.dataset.k;
+      x.feel = { ...(x.feel || {}), [key]: k }; if (isMain(ex) && e.feel) delete e.feel.rir;
+      mfOpen = null; save = true; break;
+    }
+    case "lvl": { const e = sess(true); e.feel ||= {}; e.feel[act] = e.feel[act] === i ? null : i; save = true; break; }
     case "pick": picking = !picking; break;
-    case "sel": sel = b.dataset.sid; picking = false; openIdx = null; editing = null; showAlt = {}; break;
+    case "sel": sel = b.dataset.sid; picking = false; openIdx = null; editing = null; showAlt = {}; mfOpen = null; break;
     case "cardio": { const e = sess(true); e.cardio = !e.cardio; save = true; popKey = "cardio"; break; }
     case "wu": { const e = sess(true); e.wu[i] = !e.wu[i]; save = true; popKey = "wu"+i; break; }
     case "open": openIdx = openIdx === i ? -1 : i; editing = null; break;
@@ -415,12 +437,21 @@ function onClick(ev){
     }
   }
   if (save) saveDoc("train", 800);
+  if (act !== "mfo" && act !== "mf") mfOpen = null;
   draw();
 }
 
 // 填重量：这一组和后面还没做的组一起改。不整页重画，只改那几行的字，免得输入框失焦时吞掉紧接着的那一下点击
 function onChange(ev){
   const el = ev.target;
+  if (el.matches?.("input.mnote")){
+    const ex = exs()?.[+el.dataset.i]; if (!ex) return;
+    const x = getX(ex, true), e = sess(true); x.feel ||= isMain(ex) && e.feel?.rir != null ? { rir:e.feel.rir } : {};
+    x.feel.note = el.value.trim().slice(0, 120); saveDoc("train", 400);
+    // 等这一下点击走完再收起，免得按钮在手指底下换位置
+    setTimeout(() => { if (!typing()){ mfOpen = null; draw(); } }, 300);
+    return;
+  }
   if (el.matches?.("input.note")){ const e = sess(true); e.feel ||= {}; e.feel.note = el.value.trim().slice(0, 200); saveDoc("train", 400); return; }
   if (!el.matches?.("input.win")) return;
   const i = +el.dataset.i, j = +el.dataset.j, ex = exs()?.[i]; if (!ex) return;
