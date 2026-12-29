@@ -110,6 +110,7 @@ function plateHint(ex, today, wi){
 const virt = t => ({ t:{ w:t.w, r:t.r, s:t.s, deload:t.deload }, sets:Array.from({length:t.s}, () => ({ w:t.w, r:t.r, done:false })), wd:{} });
 
 /* ---------- 组间计时 ---------- */
+const PAIR_REST = 30;   // 轮着做的一对，从 A 换到 B 歇多少秒
 let timerEl = null, tEnd = 0, tDur = 0, tRaf = 0, tLabel = "", tRunning = false, ac = null, wl = null, onPage = false;
 function ensureTimer(){
   if (timerEl) return;
@@ -398,11 +399,11 @@ function onClick(ev){
       editing = null; primeAudio(); wake();
       if (s.done){
         const d = dims(x), left = x.sets.findIndex(z => !z.done), name = x.swap ? x.swap.n : ex.n;
-        // 轮着做的一对：A 做完一组直接去 B，B 做完再休息
+        // 轮着做的一对：A 做完一组跳到 B，中间计 30 秒（走过去、调重量）；B 做完按 rest 休息
         const undone = k => { const z = getX(L[k], false); return z.sets.findIndex(q => !q.done); };
         const isA = ex.ss && !x.swap && L[i+1]?.ss === ex.ss, isB = ex.ss && !x.swap && L[i-1]?.ss === ex.ss;
         const jump = k => setTimeout(() => { openIdx = k; draw(); }, 450);
-        if (isA && undone(i+1) >= 0 && nDone(getX(L[i+1], false)) < nDone(x)){ stopTimer(); jump(i+1); }
+        if (isA && undone(i+1) >= 0 && nDone(getX(L[i+1], false)) < nDone(x)){ startTimer(PAIR_REST, `${L[i+1].n}　第 ${undone(i+1)+1} 组`); jump(i+1); }
         else if (isB && undone(i-1) >= 0){ startTimer(ex.rest, `${L[i-1].n}　第 ${undone(i-1)+1} 组`); jump(i-1); }
         else if (left >= 0) startTimer(ex.rest, `${name}　第 ${left+1} 组`);
         else {
