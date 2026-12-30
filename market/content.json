@@ -1139,6 +1139,10 @@
     "fail": "WebFetch：cnbc.com client_error；jen.jiji.com、wtop.com robots_disallowed；stockmarketwatch.com client_error；moomoo 页面 unavailable；shell 连 www.sge.com.cn：connect_rejected, HTTP 403 (this session's network settings don't allow this host)；金价网 Au9999 页面“昨收 778.90”和历史表“12/29 766.01”对不上，没用",
     "missing": "上海金 Au99.99 12 月 30 日收盘价（黄金基金改按黄金ETF华安场内价估）"
    }
+  ],
+  "rules": [
+   "2026-12-30 他定的，比任务说明里的例子优先：微信那条不写“今晚 7 点看某某”，改写“今晚 7 点美联储出会议纪要，出来我告诉你结果”。结果由定时任务「晚间同步」（每天英国时间 19:34）查完发他微信。写 push/ 之前先看 ai-mailbox 的 CLAUDE.md。",
+   "每次改 memo 时保留 rules 这个字段。"
   ]
  }
 }
